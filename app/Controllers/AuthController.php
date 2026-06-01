@@ -1,0 +1,218 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DedicatedCart\Controllers;
+
+use DedicatedCart\Core\Controller;
+use DedicatedCart\Core\Request;
+use DedicatedCart\Core\Response;
+use DedicatedCart\Core\Session;
+use DedicatedCart\Core\View;
+use DedicatedCart\Models\ActivityLog;
+use DedicatedCart\Security\Csrf;
+use DedicatedCart\Security\Validator;
+use DedicatedCart\WHMCS\Auth;
+use DedicatedCart\WHMCS\ClientService;
+use Throwable;
+use WHMCS\Database\Capsule;
+
+/**
+ * Customer authentication: login, registration, password reset and SSO into
+ * the WHMCS client area. Reuses WHMCS credentials and the native password
+ * reset flow - no separate user store.
+ */
+final class AuthController extends Controller
+{
+    public function __construct(
+        View $view,
+        Session $session,
+        Auth $auth,
+        Csrf $csrf,
+        private ClientService $clients
+    ) {
+        parent::__construct($view, $session, $auth, $csrf);
+    }
+
+    public function showLogin(Request $request): Response
+    {
+        if ($this->auth->check()) {
+            return $this->redirect('cart');
+        }
+        return $this->render('auth.login', ['title' => 'Sign in']);
+    }
+
+    public function login(Request $request): Response
+    {
+        $email = $request->string('email');
+        $password = (string) $request->input('password', '');
+
+        $validator = Validator::make(['email' => $email, 'password' => $password], [
+            'email'    => 'required|email',
+            'password' => 'required',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->loginError($request, $validator->firstError() ?? 'Invalid details.');
+        }
+
+        if (!$this->auth->login($email, $password)) {
+            ActivityLog::record('login_failed', ['email' => $email], null, session_id(), $request->ip());
+            return $this->loginError($request, 'The email or password you entered is incorrect.');
+        }
+
+        ActivityLog::record('login', ['email' => $email], $this->auth->id(), session_id(), $request->ip());
+
+        $intended = $this->session->get('_intended_url');
+        $this->session->forget('_intended_url');
+        $redirect = $intended ?: 'cart';
+
+        if ($request->isAjax()) {
+            return $this->json(['success' => true, 'redirect' => \DedicatedCart\Support\url($redirect)]);
+        }
+        $this->withSuccess('Welcome back!');
+        return $this->redirect($redirect);
+    }
+
+    private function loginError(Request $request, string $message): Response
+    {
+        if ($request->isAjax()) {
+            return $this->json(['success' => false, 'message' => $message], 422);
+        }
+        $this->session->flashInput($request->all());
+        $this->withError($message);
+        return $this->redirect('login');
+    }
+
+    public function showRegister(Request $request): Response
+    {
+        if ($this->auth->check()) {
+            return $this->redirect('cart');
+        }
+        return $this->render('auth.register', [
+            'title'     => 'Create account',
+            'countries' => $this->countries(),
+        ]);
+    }
+
+    public function register(Request $request): Response
+    {
+        $data = $request->all();
+        $validator = Validator::make($data, [
+            'firstname' => 'required|max:60',
+            'lastname'  => 'required|max:60',
+            'email'     => 'required|email',
+            'password'  => 'required|min:8',
+            'password2' => 'required|same:password',
+            'phonenumber' => 'required|phone',
+            'country'   => 'required|max:2',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->registerError($request, $validator->firstError() ?? 'Please check your details.');
+        }
+
+        try {
+            $clientId = $this->clients->register([
+                'firstname'   => $request->string('firstname'),
+                'lastname'    => $request->string('lastname'),
+                'email'       => $request->string('email'),
+                'password'    => (string) $request->input('password'),
+                'companyname' => $request->string('companyname'),
+                'phonenumber' => $request->string('phonenumber'),
+                'address1'    => $request->string('address1'),
+                'city'        => $request->string('city'),
+                'state'       => $request->string('state'),
+                'postcode'    => $request->string('postcode'),
+                'country'     => $request->string('country', 'IN'),
+                'ip'          => $request->ip(),
+            ]);
+        } catch (Throwable $e) {
+            return $this->registerError($request, $e->getMessage());
+        }
+
+        // Native WHMCS welcome email + ClientAdd hook fire inside register().
+        $this->auth->loginById($clientId);
+        ActivityLog::record('register', ['client_id' => $clientId], $clientId, session_id(), $request->ip());
+
+        $intended = $this->session->get('_intended_url') ?: 'checkout/billing';
+        $this->session->forget('_intended_url');
+
+        if ($request->isAjax()) {
+            return $this->json(['success' => true, 'redirect' => \DedicatedCart\Support\url($intended)]);
+        }
+        $this->withSuccess('Your account has been created.');
+        return $this->redirect($intended);
+    }
+
+    private function registerError(Request $request, string $message): Response
+    {
+        if ($request->isAjax()) {
+            return $this->json(['success' => false, 'message' => $message], 422);
+        }
+        $this->session->flashInput($request->all());
+        $this->withError($message);
+        return $this->redirect('register');
+    }
+
+    public function logout(Request $request): Response
+    {
+        ActivityLog::record('logout', [], $this->auth->id(), session_id(), $request->ip());
+        $this->auth->logout();
+        $this->withSuccess('You have been signed out.');
+        return $this->redirect('/');
+    }
+
+    /**
+     * Hand off to the native WHMCS password reset page (pwreset.php).
+     */
+    public function passwordReset(Request $request): Response
+    {
+        return Response::redirect($this->clients->passwordResetUrl());
+    }
+
+    /**
+     * SSO: send the authenticated client into the WHMCS client area using a
+     * signed AutoAuth URL. Falls back to the plain client area URL.
+     */
+    public function ssoToWhmcs(Request $request): Response
+    {
+        $goto = $request->string('goto', 'clientarea.php');
+        $url = $this->auth->autoAuthUrl($goto);
+        if ($url === null) {
+            $this->withError('Single sign-on is not configured. Please sign in to the client area directly.');
+            return $this->redirect('cart');
+        }
+        return Response::redirect($url);
+    }
+
+    /**
+     * @return array<string,string> ISO country code => name
+     */
+    private function countries(): array
+    {
+        // Common subset; WHMCS accepts any ISO-3166 alpha-2 code.
+        $defaults = [
+            'IN' => 'India', 'US' => 'United States', 'GB' => 'United Kingdom', 'CA' => 'Canada',
+            'AU' => 'Australia', 'DE' => 'Germany', 'FR' => 'France', 'SG' => 'Singapore',
+            'AE' => 'United Arab Emirates', 'NL' => 'Netherlands', 'JP' => 'Japan', 'BR' => 'Brazil',
+        ];
+        try {
+            // Use the client's most common countries from WHMCS if present.
+            $rows = Capsule::table('tblclients')
+                ->select('country')
+                ->whereNotNull('country')->where('country', '!=', '')
+                ->groupBy('country')->orderByRaw('COUNT(*) DESC')->limit(20)->pluck('country');
+            foreach ($rows as $code) {
+                $code = strtoupper((string) $code);
+                if (!isset($defaults[$code])) {
+                    $defaults[$code] = $code;
+                }
+            }
+        } catch (Throwable $e) {
+            // ignore
+        }
+        asort($defaults);
+        return $defaults;
+    }
+}

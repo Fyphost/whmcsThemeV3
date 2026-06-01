@@ -1,0 +1,160 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DedicatedCart\WHMCS;
+
+use Throwable;
+use WHMCS\Database\Capsule;
+
+/**
+ * Pricing + currency resolution from tblpricing / tblcurrencies.
+ *
+ * WHMCS stores a -1 value for any billing cycle that is disabled. We translate
+ * the raw row into a clean structure of available cycles plus a "from" price
+ * (the cheapest enabled recurring term) for product cards.
+ */
+final class PricingService
+{
+    /** Mapping of WHMCS pricing columns to cycle metadata. */
+    private const CYCLES = [
+        'monthly'      => ['label' => 'Monthly', 'months' => 1, 'whmcs' => 'Monthly'],
+        'quarterly'    => ['label' => 'Quarterly', 'months' => 3, 'whmcs' => 'Quarterly'],
+        'semiannually' => ['label' => 'Semi-Annually', 'months' => 6, 'whmcs' => 'Semi-Annually'],
+        'annually'     => ['label' => 'Annually', 'months' => 12, 'whmcs' => 'Annually'],
+        'biennially'   => ['label' => 'Biennially', 'months' => 24, 'whmcs' => 'Biennially'],
+        'triennially'  => ['label' => 'Triennially', 'months' => 36, 'whmcs' => 'Triennially'],
+    ];
+
+    /** @var array<int,array<string,mixed>> currency cache */
+    private array $currencyCache = [];
+
+    /**
+     * @return array<string,mixed>
+     */
+    public function currency(int $currencyId = 0): array
+    {
+        $cacheKey = $currencyId;
+        if (isset($this->currencyCache[$cacheKey])) {
+            return $this->currencyCache[$cacheKey];
+        }
+
+        try {
+            $row = $currencyId > 0
+                ? Capsule::table('tblcurrencies')->where('id', $currencyId)->first()
+                : null;
+            if (!$row) {
+                $row = Capsule::table('tblcurrencies')->where('default', 1)->first()
+                    ?? Capsule::table('tblcurrencies')->orderBy('id')->first();
+            }
+        } catch (Throwable $e) {
+            $row = null;
+        }
+
+        $currency = $row ? [
+            'id'     => (int) $row->id,
+            'code'   => (string) $row->code,
+            'prefix' => (string) $row->prefix,
+            'suffix' => (string) $row->suffix,
+            'rate'   => (float) $row->rate,
+            'format' => (int) $row->format,
+        ] : [
+            'id' => 1, 'code' => 'USD', 'prefix' => '$', 'suffix' => '', 'rate' => 1.0, 'format' => 1,
+        ];
+
+        return $this->currencyCache[$cacheKey] = $currency;
+    }
+
+    /**
+     * Build the pricing structure for a product.
+     *
+     * @return array{currency:array<string,mixed>,cycles:array<string,mixed>,from:?array<string,mixed>}
+     */
+    public function forProduct(int $productId, int $currencyId = 0): array
+    {
+        return $this->fromPricingTable('product', $productId, $currencyId);
+    }
+
+    /**
+     * Pricing for a configurable option sub-choice (type configoptions).
+     *
+     * @return array{currency:array<string,mixed>,cycles:array<string,mixed>,from:?array<string,mixed>}
+     */
+    public function forConfigOption(int $subOptionId, int $currencyId = 0): array
+    {
+        return $this->fromPricingTable('configoptions', $subOptionId, $currencyId);
+    }
+
+    /**
+     * @return array{currency:array<string,mixed>,cycles:array<string,mixed>,from:?array<string,mixed>}
+     */
+    private function fromPricingTable(string $type, int $relId, int $currencyId): array
+    {
+        $currency = $this->currency($currencyId);
+
+        try {
+            $row = Capsule::table('tblpricing')
+                ->where('type', $type)
+                ->where('relid', $relId)
+                ->where('currency', $currency['id'])
+                ->first();
+        } catch (Throwable $e) {
+            $row = null;
+        }
+
+        $cycles = [];
+        $from = null;
+
+        if ($row) {
+            foreach (self::CYCLES as $column => $meta) {
+                $price = isset($row->{$column}) ? (float) $row->{$column} : -1;
+                if ($price < 0) {
+                    continue; // disabled cycle
+                }
+                $setupColumn = $column[0] . 'setupfee';
+                $setup = isset($row->{$setupColumn}) ? (float) $row->{$setupColumn} : 0.0;
+
+                $cycle = [
+                    'key'        => $column,
+                    'whmcs'      => $meta['whmcs'],
+                    'label'      => $meta['label'],
+                    'months'     => $meta['months'],
+                    'amount'     => $price,
+                    'setup'      => $setup,
+                    'monthly_eq' => $meta['months'] > 0 ? round($price / $meta['months'], 2) : $price,
+                    'formatted'  => $this->format($price, $currency),
+                ];
+                $cycles[$column] = $cycle;
+
+                if ($from === null || $cycle['monthly_eq'] < $from['monthly_eq']) {
+                    $from = $cycle;
+                }
+            }
+        }
+
+        return ['currency' => $currency, 'cycles' => $cycles, 'from' => $from];
+    }
+
+    /**
+     * Format an amount using the currency prefix/suffix.
+     *
+     * @param array<string,mixed> $currency
+     */
+    public function format(float $amount, array $currency): string
+    {
+        return ($currency['prefix'] ?? '') . number_format($amount, 2) . ($currency['suffix'] ?? '');
+    }
+
+    /**
+     * @return array<string,array{label:string,months:int,whmcs:string}>
+     */
+    public function cycleDefinitions(): array
+    {
+        return self::CYCLES;
+    }
+
+    public function whmcsCycleName(string $key): string
+    {
+        return self::CYCLES[$key]['whmcs'] ?? 'Monthly';
+    }
+}

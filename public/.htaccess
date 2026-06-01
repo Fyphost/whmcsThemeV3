@@ -1,0 +1,33 @@
+# Dedicated Server Cart - front controller routing + hardening
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Force HTTPS (cart handles payments).
+    RewriteCond %{HTTPS} off
+    RewriteCond %{HTTP:X-Forwarded-Proto} !https
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+    # Serve existing files/directories directly (assets).
+    RewriteCond %{REQUEST_FILENAME} -f [OR]
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteRule ^ - [L]
+
+    # Everything else goes to the front controller.
+    RewriteRule ^ index.php [L]
+</IfModule>
+
+# Security headers
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set X-XSS-Protection "1; mode=block"
+</IfModule>
+
+# Block access to dotfiles and sensitive extensions
+<FilesMatch "(^\.|\.(env|log|sql|md|json|lock)$)">
+    Require all denied
+</FilesMatch>
+
+Options -Indexes

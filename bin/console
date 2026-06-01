@@ -1,0 +1,65 @@
+#!/usr/bin/env php
+<?php
+
+/**
+ * Dedicated Cart CLI.
+ *
+ * Usage:
+ *   php bin/console abandoned-cart:run      Process abandoned carts + reminders
+ *   php bin/console cart:gc [days]          Delete converted/stale carts
+ *
+ * Schedule abandoned-cart:run from cron, e.g. every 15 minutes:
+ *   *\/15 * * * * php /var/www/cart/bin/console abandoned-cart:run >> /var/log/cart-cron.log 2>&1
+ */
+
+declare(strict_types=1);
+
+use DedicatedCart\Cart\AbandonedCartService;
+use DedicatedCart\Core\Application;
+use DedicatedCart\WHMCS\Bootstrap as WhmcsBootstrap;
+
+if (PHP_SAPI !== 'cli') {
+    fwrite(STDERR, "This script must be run from the command line.\n");
+    exit(1);
+}
+
+/** @var Application $app */
+$app = require dirname(__DIR__) . '/bootstrap/app.php';
+
+// Boot WHMCS so Capsule + models are available.
+$app->container()->make(WhmcsBootstrap::class)->boot();
+
+$command = $argv[1] ?? 'help';
+
+switch ($command) {
+    case 'abandoned-cart:run':
+        $service = new AbandonedCartService();
+        $result = $service->process();
+        fwrite(STDOUT, sprintf(
+            "[%s] Abandoned carts: flagged=%d, reminders_sent=%d, total_abandoned=%d\n",
+            date('Y-m-d H:i:s'),
+            $result['flagged'],
+            $result['reminders_sent'],
+            $result['scanned']
+        ));
+        break;
+
+    case 'cart:gc':
+        $days = (int) ($argv[2] ?? 30);
+        $cutoff = date('Y-m-d H:i:s', time() - ($days * 86400));
+        $deleted = \WHMCS\Database\Capsule::table('custom_cart')
+            ->whereIn('status', ['converted', 'recovered'])
+            ->where('updated_at', '<', $cutoff)
+            ->delete();
+        fwrite(STDOUT, "Garbage collected {$deleted} old carts (older than {$days} days).\n");
+        break;
+
+    case 'help':
+    default:
+        fwrite(STDOUT, "Dedicated Cart CLI\n\n");
+        fwrite(STDOUT, "  abandoned-cart:run   Detect abandoned carts and send recovery reminders\n");
+        fwrite(STDOUT, "  cart:gc [days]       Remove converted/recovered carts older than N days (default 30)\n");
+        break;
+}
+
+exit(0);

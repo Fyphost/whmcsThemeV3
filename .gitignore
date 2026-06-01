@@ -1,0 +1,10 @@
+/vendor/
+.env
+storage/logs/*.log
+storage/cache/*
+!storage/logs/.gitkeep
+!storage/cache/.gitkeep
+.DS_Store
+*.swp
+composer.lock
+node_modules/

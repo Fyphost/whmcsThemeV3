@@ -1,0 +1,46 @@
+<?php
+/**
+ * @var \DedicatedCart\Core\View $this
+ * @var array<string,mixed> $order
+ * @var bool $paid
+ */
+use function DedicatedCart\Support\url;
+$this->layout('layouts.app', ['title' => 'Order complete']);
+$cur = $order['currency'] ?? ['prefix' => ''];
+$totalFmt = ($cur['prefix'] ?? '') . number_format((float) ($order['total'] ?? 0), 2) . ($cur['suffix'] ?? '');
+?>
+<?php $this->section('content'); ?>
+<div class="mx-auto max-w-xl px-4 py-16 text-center">
+    <div class="mx-auto grid h-16 w-16 place-items-center rounded-full <?= $paid ? 'bg-emerald-100 text-emerald-600' : 'bg-amber-100 text-amber-600' ?>">
+        <svg class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <?php if ($paid): ?><path d="M5 13l4 4L19 7"/><?php else: ?><path d="M12 8v4m0 4h.01M12 3a9 9 0 100 18 9 9 0 000-18z"/><?php endif; ?>
+        </svg>
+    </div>
+
+    <h1 class="mt-6 text-3xl font-extrabold tracking-tight">
+        <?= $paid ? 'Payment received!' : 'Order placed!' ?>
+    </h1>
+    <p class="mt-2 text-slate-500">
+        <?= $paid
+            ? 'Thank you. Your server is being provisioned and a receipt has been emailed to you.'
+            : 'Your order has been placed. Complete payment to start provisioning.' ?>
+    </p>
+
+    <div class="mt-8 rounded-2xl border border-slate-200 bg-white p-6 text-left dark:border-slate-800 dark:bg-slate-900">
+        <dl class="space-y-2 text-sm">
+            <div class="flex justify-between"><dt class="text-slate-500">Order number</dt><dd class="font-semibold">#<?= $this->e((string) ($order['order_num'] ?? '')) ?></dd></div>
+            <div class="flex justify-between"><dt class="text-slate-500">Invoice</dt><dd class="font-semibold">#<?= (int) ($order['invoice_id'] ?? 0) ?></dd></div>
+            <div class="flex justify-between"><dt class="text-slate-500">Total</dt><dd class="font-semibold"><?= $this->e($totalFmt) ?></dd></div>
+            <div class="flex justify-between"><dt class="text-slate-500">Status</dt><dd class="font-semibold <?= $paid ? 'text-emerald-600' : 'text-amber-600' ?>"><?= $paid ? 'Paid' : 'Awaiting payment' ?></dd></div>
+        </dl>
+    </div>
+
+    <div class="mt-8 flex flex-wrap justify-center gap-3">
+        <a href="<?= $this->e(url('sso/whmcs?goto=clientarea.php')) ?>" class="rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700">Go to client area</a>
+        <?php if (!$paid): ?>
+            <a href="<?= $this->e(url('checkout/payment')) ?>" class="rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold dark:border-slate-700">Complete payment</a>
+        <?php endif; ?>
+        <a href="<?= $this->e(url('servers')) ?>" class="rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold dark:border-slate-700">Order more</a>
+    </div>
+</div>
+<?php $this->endSection(); ?>
