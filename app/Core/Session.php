@@ -9,13 +9,28 @@ use function DedicatedCart\Support\config;
 /**
  * Session wrapper.
  *
- * The cookie domain is configured to a shared parent domain (e.g. .domain.com)
- * so the same PHP session can be visible to both the cart (cart.domain.com)
- * and WHMCS (my.domain.com), which is the foundation of the SSO behaviour.
+ * Cookie attributes are resolved adaptively so the session always persists:
+ *   - The cookie domain is only applied when it actually matches the current
+ *     host. A mismatched domain (e.g. ".domain.com" while browsing localhost or
+ *     a different host) makes the browser silently DROP the cookie, which looks
+ *     exactly like "login doesn't stick". In that case we fall back to a
+ *     host-only cookie.
+ *   - The "Secure" flag is only set on real HTTPS requests; otherwise the
+ *     browser would refuse to send the cookie back over plain HTTP.
+ *   - After start()/regenerate() we re-assert the cookie explicitly so nothing
+ *     loaded afterwards (e.g. WHMCS init.php) can overwrite it with
+ *     incompatible attributes.
+ *
+ * Setting SESSION_COOKIE_DOMAIN to a shared parent domain (".domain.com") still
+ * enables cross-subdomain SSO between the cart and WHMCS - it is simply ignored
+ * when it cannot possibly apply to the current request.
  */
 final class Session
 {
     private bool $started = false;
+
+    /** @var array<string,mixed> Resolved cookie params for the request. */
+    private array $cookieParams = [];
 
     public function start(): void
     {
@@ -24,30 +39,97 @@ final class Session
             return;
         }
 
-        $domain = (string) config('session.cookie_domain', '');
-        $secure = (bool) config('session.secure', true);
-        $lifetime = (int) config('session.lifetime', 7200);
+        $this->cookieParams = $this->resolveCookieParams();
 
         session_name((string) config('session.name', 'DEDICATEDCART'));
-        session_set_cookie_params([
-            'lifetime' => $lifetime,
-            'path'     => '/',
-            'domain'   => $domain,
-            'secure'   => $secure,
-            'httponly' => (bool) config('session.http_only', true),
-            'samesite' => (string) config('session.same_site', 'Lax'),
-        ]);
+        session_set_cookie_params($this->cookieParams);
 
         session_start();
         $this->started = true;
+
+        // Re-assert the cookie with our exact attributes so later bootstrapping
+        // (WHMCS init.php) cannot replace it with a dropped/secure-only cookie.
+        $this->sendCookie();
 
         // Mitigate fixation: rotate id periodically.
         if (!isset($_SESSION['_created'])) {
             $_SESSION['_created'] = time();
         } elseif (time() - (int) $_SESSION['_created'] > 1800) {
-            session_regenerate_id(true);
+            $this->regenerate();
             $_SESSION['_created'] = time();
         }
+    }
+
+    /**
+     * Resolve cookie parameters that are guaranteed to be accepted + returned
+     * by the browser for the current request.
+     *
+     * @return array{lifetime:int,path:string,domain:string,secure:bool,httponly:bool,samesite:string}
+     */
+    private function resolveCookieParams(): array
+    {
+        $domain = trim((string) config('session.cookie_domain', ''));
+        if ($domain !== '' && !$this->domainMatchesHost($domain)) {
+            // Configured domain can't apply to this host -> use a host-only
+            // cookie instead of one the browser would silently discard.
+            $domain = '';
+        }
+
+        // Only mark Secure on genuine HTTPS; a Secure cookie is never sent back
+        // over HTTP, which would break the session in local/HTTP environments.
+        $secure = $this->isHttps() && (bool) config('session.secure', true);
+
+        return [
+            'lifetime' => (int) config('session.lifetime', 7200),
+            'path'     => '/',
+            'domain'   => $domain,
+            'secure'   => $secure,
+            'httponly' => (bool) config('session.http_only', true),
+            'samesite' => (string) config('session.same_site', 'Lax'),
+        ];
+    }
+
+    /**
+     * Explicitly (re)send the session cookie with our resolved attributes.
+     */
+    private function sendCookie(): void
+    {
+        if (headers_sent() || $this->cookieParams === []) {
+            return;
+        }
+        $p = $this->cookieParams;
+        setcookie(session_name(), session_id(), [
+            'expires'  => $p['lifetime'] > 0 ? time() + (int) $p['lifetime'] : 0,
+            'path'     => $p['path'],
+            'domain'   => $p['domain'],
+            'secure'   => (bool) $p['secure'],
+            'httponly' => (bool) $p['httponly'],
+            'samesite' => $p['samesite'],
+        ]);
+    }
+
+    private function isHttps(): bool
+    {
+        if (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off') {
+            return true;
+        }
+        if ((int) ($_SERVER['SERVER_PORT'] ?? 0) === 443) {
+            return true;
+        }
+        // Behind a reverse proxy / load balancer terminating TLS.
+        $proto = strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''));
+        return $proto === 'https';
+    }
+
+    private function domainMatchesHost(string $domain): bool
+    {
+        $host = strtolower((string) ($_SERVER['HTTP_HOST'] ?? ''));
+        $host = (string) preg_replace('/:\d+$/', '', $host); // strip port
+        if ($host === '') {
+            return false;
+        }
+        $needle = ltrim(strtolower($domain), '.');
+        return $host === $needle || str_ends_with($host, '.' . $needle);
     }
 
     /**
@@ -76,13 +158,34 @@ final class Session
 
     public function regenerate(): void
     {
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            return;
+        }
+        if ($this->cookieParams === []) {
+            $this->cookieParams = $this->resolveCookieParams();
+        }
         session_regenerate_id(true);
+        // Re-send with our attributes (session_regenerate_id may emit a cookie
+        // using whatever ini settings are active, e.g. ones WHMCS changed).
+        $this->sendCookie();
     }
 
     public function destroy(): void
     {
         $_SESSION = [];
         if (session_status() === PHP_SESSION_ACTIVE) {
+            // Expire the client cookie too.
+            if (!headers_sent()) {
+                $p = $this->cookieParams ?: $this->resolveCookieParams();
+                setcookie(session_name(), '', [
+                    'expires'  => time() - 3600,
+                    'path'     => $p['path'],
+                    'domain'   => $p['domain'],
+                    'secure'   => (bool) $p['secure'],
+                    'httponly' => (bool) $p['httponly'],
+                    'samesite' => $p['samesite'],
+                ]);
+            }
             session_destroy();
         }
     }
