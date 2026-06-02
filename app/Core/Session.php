@@ -41,23 +41,23 @@ final class Session
             return;
         }
 
-        // If WHMCS (booted before us) already started a session, SHARE it rather
-        // than starting a second session with a different name + cookie. This is
-        // what makes login state persist: reads and writes use the same session.
+        // If WHMCS (booted before us) already started a session, CLOSE it so we
+        // can run our own fully-controlled, persistent session. Sharing WHMCS's
+        // session proved fragile - WHMCS could change its name/cookie or close
+        // it, losing our login state. An isolated session keyed by our own
+        // cookie is reliable across requests.
         if (session_status() === PHP_SESSION_ACTIVE) {
-            $this->started = true;
-            $this->ownsSession = false;
-            $this->touchCreated();
-            return;
+            @session_write_close();
         }
 
         $this->ownsSession = true;
         $this->cookieParams = $this->resolveCookieParams();
+        $this->configureSavePath();
 
         session_name((string) config('session.name', 'DEDICATEDCART'));
         session_set_cookie_params($this->cookieParams);
 
-        session_start();
+        @session_start();
         $this->started = true;
 
         // Re-assert the cookie with our exact attributes so later code cannot
@@ -65,6 +65,28 @@ final class Session
         $this->sendCookie();
 
         $this->touchCreated();
+    }
+
+    /**
+     * Use an application-local, writable directory for session files so the
+     * cart never silently fails to persist sessions because the default PHP
+     * session.save_path isn't writable by this site's user (a common cause of
+     * "login doesn't stick" on shared hosting). Only applied to our own session.
+     */
+    private function configureSavePath(): void
+    {
+        try {
+            $dir = \DedicatedCart\Support\storage_path('sessions');
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0770, true);
+            }
+            if (is_dir($dir) && is_writable($dir)) {
+                session_save_path($dir);
+                ini_set('session.gc_maxlifetime', (string) max(7200, (int) config('session.lifetime', 7200)));
+            }
+        } catch (\Throwable $e) {
+            // Fall back to the PHP default save path.
+        }
     }
 
     /**

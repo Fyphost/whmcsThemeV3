@@ -66,6 +66,13 @@ final class Response
     public function send(): void
     {
         if (!headers_sent()) {
+            // Discard any stray output captured in buffers (e.g. emitted while
+            // bootstrapping WHMCS) so it can neither corrupt our response body
+            // nor have already flushed headers. Queued Set-Cookie / Location
+            // headers are NOT affected by clearing the output buffer.
+            while (ob_get_level() > 0) {
+                ob_end_clean();
+            }
             http_response_code($this->status);
             foreach ($this->headers as $name => $value) {
                 header($name . ': ' . $value, true);

@@ -92,22 +92,27 @@ final class Application
         $request = Request::capture();
 
         try {
-            // Boot WHMCS FIRST. init.php starts the WHMCS client-area session and
-            // wires up Capsule. We then SHARE that session instead of starting a
-            // second, competing one - otherwise login state written after boot
-            // lands in WHMCS's session but is read back from ours, so the user
-            // appears logged out on the next request.
+            // Boot WHMCS (init.php + Capsule + hooks). This may start WHMCS's own
+            // session; we capture any existing WHMCS login now, then run our OWN
+            // isolated session so WHMCS cannot hijack the session our cookie maps
+            // to (the previous shared-session approach lost login state because
+            // writes landed in WHMCS's session but reads came from ours).
             $this->container->make(WhmcsBootstrap::class)->boot();
 
-            // Adopt WHMCS's active session if one exists, otherwise start ours.
+            $auth = $this->container->make(Auth::class);
+            $whmcsClientId = $auth->detectWhmcsClientId();
+
+            // Start the cart's own session (closes any active WHMCS session first).
             $this->session->start();
 
-            // WHMCS -> cart SSO: adopt an existing WHMCS client login if present.
-            $this->container->make(Auth::class)->adoptWhmcsSessionIfPresent();
+            // WHMCS -> cart SSO: if WHMCS recognised a client (shared cookie),
+            // adopt it when the cart visitor isn't already signed in.
+            if ($whmcsClientId !== null) {
+                $auth->adoptIfGuest($whmcsClientId);
+            }
 
             $response = $this->router->dispatch($request);
         } catch (Throwable $e) {
-            // If WHMCS failed to boot we still need a session for error display.
             if (session_status() !== PHP_SESSION_ACTIVE) {
                 $this->session->start();
             }

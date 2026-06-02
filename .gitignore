@@ -2,8 +2,10 @@
 .env
 storage/logs/*.log
 storage/cache/*
+storage/sessions/*
 !storage/logs/.gitkeep
 !storage/cache/.gitkeep
+!storage/sessions/.gitkeep
 .DS_Store
 *.swp
 composer.lock

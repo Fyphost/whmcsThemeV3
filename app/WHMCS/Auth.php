@@ -76,7 +76,6 @@ final class Auth
             $this->session->set(self::SESSION_USER, $userId);
         }
         $this->cachedClient = null;
-        $this->syncWhmcsSession($clientId, $userId);
     }
 
     /**
@@ -143,57 +142,45 @@ final class Auth
     }
 
     /**
-     * Best-effort population of WHMCS session keys so the client is recognised
-     * inside the WHMCS client area within the same browser session.
+     * Read the currently authenticated WHMCS client id (if any) while WHMCS's
+     * own session is still active - i.e. BEFORE the cart switches to its own
+     * isolated session. Returns null when no WHMCS client is logged in (or the
+     * WHMCS session cookie isn't shared across this subdomain).
      */
-    private function syncWhmcsSession(int $clientId, ?int $userId): void
+    public function detectWhmcsClientId(): ?int
     {
         try {
-            $_SESSION['uid'] = $userId ?? $clientId;
-            $_SESSION['cid'] = $clientId;
-            $_SESSION['adminid'] = $_SESSION['adminid'] ?? 0;
-
-            if (class_exists(\WHMCS\Authentication\CurrentUser::class)
-                && class_exists(\WHMCS\User\User::class)) {
-                $user = $userId ? \WHMCS\User\User::find($userId) : null;
-                $client = \WHMCS\User\Client::find($clientId);
-                if ($user && $client && method_exists($user, 'authenticate')) {
-                    // Newer WHMCS exposes a session login helper.
-                    $current = new \WHMCS\Authentication\CurrentUser();
-                    if (method_exists($current, 'assignUserAccount')) {
-                        $current->assignUserAccount($user);
-                    }
-                    if (method_exists($current, 'assignClientAccount')) {
-                        $current->assignClientAccount($client);
+            if (class_exists(\WHMCS\Authentication\CurrentUser::class)) {
+                $current = new \WHMCS\Authentication\CurrentUser();
+                if (method_exists($current, 'client')) {
+                    $client = $current->client();
+                    if ($client && isset($client->id)) {
+                        return (int) $client->id;
                     }
                 }
             }
         } catch (Throwable $e) {
-            // SSO into WHMCS session is best-effort; AutoAuth links remain the
-            // guaranteed fallback. Never let this break the cart login.
-            logger('syncWhmcsSession skipped', ['error' => $e->getMessage()], 'debug');
+            // ignore - fall through to raw session keys
         }
+        if (!empty($_SESSION['cid'])) {
+            return (int) $_SESSION['cid'];
+        }
+        return null;
     }
 
     /**
-     * Detect a pre-existing WHMCS login (WHMCS -> cart SSO) and adopt it.
+     * Adopt the given WHMCS client id into the cart session when the visitor is
+     * not already signed in (WHMCS -> cart SSO). Validates the client exists.
      */
-    public function adoptWhmcsSessionIfPresent(): void
+    public function adoptIfGuest(int $clientId): void
     {
-        if ($this->session->has(self::SESSION_CLIENT)) {
+        if ($clientId <= 0 || $this->check()) {
             return;
         }
         try {
-            if (class_exists(\WHMCS\Authentication\CurrentUser::class)) {
-                $current = new \WHMCS\Authentication\CurrentUser();
-                $client = method_exists($current, 'client') ? $current->client() : null;
-                if ($client && isset($client->id)) {
-                    $this->session->set(self::SESSION_CLIENT, (int) $client->id);
-                    return;
-                }
-            }
-            if (!empty($_SESSION['cid'])) {
-                $this->session->set(self::SESSION_CLIENT, (int) $_SESSION['cid']);
+            if (Capsule::table('tblclients')->where('id', $clientId)->exists()) {
+                $this->session->set(self::SESSION_CLIENT, $clientId);
+                $this->cachedClient = null;
             }
         } catch (Throwable $e) {
             // ignore

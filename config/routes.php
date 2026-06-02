@@ -33,18 +33,25 @@ return static function (Router $router): void {
     // whether your session/login is being recognised. Safe to leave enabled:
     // it only reveals the current visitor's own session state.
     $router->get('/health', static function ($request) {
+        $savePath = session_save_path();
+        $whmcsPath = (string) \DedicatedCart\Support\config('whmcs.path', '');
         return \DedicatedCart\Core\Response::json([
-            'app'            => 'dedicated-cart',
-            'build'          => 'session-share-2026-06-02',
-            'time'           => date('c'),
-            'whmcs_booted'   => class_exists(\WHMCS\Database\Capsule::class),
-            'session_active' => session_status() === PHP_SESSION_ACTIVE,
-            'session_name'   => session_name(),
-            'session_id_set' => session_id() !== '',
-            'authenticated'  => !empty($_SESSION['cart_client_id']),
-            'client_id'      => $_SESSION['cart_client_id'] ?? null,
-            'https'          => (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off')
+            'app'             => 'dedicated-cart',
+            'build'           => 'isolated-session-2026-06-02b',
+            'time'            => date('c'),
+            'whmcs_path'      => $whmcsPath,
+            'whmcs_init_found' => $whmcsPath !== '' && is_file($whmcsPath . '/init.php'),
+            'whmcs_booted'    => class_exists(\WHMCS\Database\Capsule::class),
+            'session_active'  => session_status() === PHP_SESSION_ACTIVE,
+            'session_name'    => session_name(),
+            'session_id_set'  => session_id() !== '',
+            'session_save_path' => $savePath ?: '(php default)',
+            'save_path_writable' => $savePath !== '' ? is_writable($savePath) : null,
+            'authenticated'   => !empty($_SESSION['cart_client_id']),
+            'client_id'       => $_SESSION['cart_client_id'] ?? null,
+            'https'           => (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off')
                                 || strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https',
+            'host'            => $_SERVER['HTTP_HOST'] ?? '',
             'opcache_enabled' => function_exists('opcache_get_status')
                 ? (bool) (@opcache_get_status(false)['opcache_enabled'] ?? false)
                 : false,
