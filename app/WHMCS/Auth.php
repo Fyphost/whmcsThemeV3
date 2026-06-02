@@ -51,11 +51,22 @@ final class Auth
             ?? $this->verifyViaClients($email, $password);
 
         if ($clientId === null) {
+            logger('auth.login failed', ['email' => $email, 'sid' => session_id()], 'debug');
             return false;
         }
 
         $this->session->regenerate();
         $this->establishSession($clientId);
+
+        logger('auth.login success', [
+            'email'     => $email,
+            'client_id' => $clientId,
+            'sid'       => session_id(),
+            'sname'     => session_name(),
+            // Read straight back to prove the value persisted into the session.
+            'readback'  => $_SESSION[self::SESSION_CLIENT] ?? null,
+        ], 'debug');
+
         return true;
     }
 

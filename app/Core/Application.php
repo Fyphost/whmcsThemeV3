@@ -111,6 +111,20 @@ final class Application
                 $auth->adoptIfGuest($whmcsClientId);
             }
 
+            // Per-request session trace (only when APP_DEBUG=true). This is the
+            // fastest way to see whether the session cookie is coming back and
+            // whether the login value persists across requests.
+            if (config('app.debug')) {
+                logger('request.trace', [
+                    'path'           => $request->path(),
+                    'sid'            => session_id(),
+                    'sname'          => session_name(),
+                    'cookie_present' => isset($_COOKIE[session_name()]),
+                    'cart_client_id' => $_SESSION['cart_client_id'] ?? null,
+                    'whmcs_detected' => $whmcsClientId,
+                ], 'debug');
+            }
+
             $response = $this->router->dispatch($request);
         } catch (Throwable $e) {
             if (session_status() !== PHP_SESSION_ACTIVE) {

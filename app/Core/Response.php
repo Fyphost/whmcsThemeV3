@@ -73,6 +73,14 @@ final class Response
             while (ob_get_level() > 0) {
                 ob_end_clean();
             }
+            // Dynamic pages must never be cached by the browser or a CDN
+            // (e.g. Cloudflare). A cached HTML page would keep showing the
+            // logged-out header after a successful login and can strip the
+            // Set-Cookie header - a very common cause of "login won't stick".
+            if (!isset($this->headers['Cache-Control'])) {
+                $this->headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0';
+                $this->headers['Pragma'] = 'no-cache';
+            }
             http_response_code($this->status);
             foreach ($this->headers as $name => $value) {
                 header($name . ': ' . $value, true);
