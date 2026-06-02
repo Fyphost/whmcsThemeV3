@@ -90,17 +90,27 @@ final class Application
     public function run(): void
     {
         $request = Request::capture();
-        $this->session->start();
 
         try {
-            // Boot WHMCS (loads init.php, Capsule, class autoloader, hook system).
+            // Boot WHMCS FIRST. init.php starts the WHMCS client-area session and
+            // wires up Capsule. We then SHARE that session instead of starting a
+            // second, competing one - otherwise login state written after boot
+            // lands in WHMCS's session but is read back from ours, so the user
+            // appears logged out on the next request.
             $this->container->make(WhmcsBootstrap::class)->boot();
+
+            // Adopt WHMCS's active session if one exists, otherwise start ours.
+            $this->session->start();
 
             // WHMCS -> cart SSO: adopt an existing WHMCS client login if present.
             $this->container->make(Auth::class)->adoptWhmcsSessionIfPresent();
 
             $response = $this->router->dispatch($request);
         } catch (Throwable $e) {
+            // If WHMCS failed to boot we still need a session for error display.
+            if (session_status() !== PHP_SESSION_ACTIVE) {
+                $this->session->start();
+            }
             $response = $this->handleException($e, $request);
         }
 

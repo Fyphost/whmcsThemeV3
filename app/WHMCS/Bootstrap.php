@@ -46,10 +46,10 @@ final class Bootstrap
             );
         }
 
-        // WHMCS expects to control output buffering / sessions. We have already
-        // started our own (shared) session; WHMCS will reuse it because the
-        // session is active. Define the admin/client area context constant so
-        // WHMCS loads the appropriate environment.
+        // Define the client-area context constant BEFORE including init.php so
+        // WHMCS loads the correct environment and starts its client-area session.
+        // We deliberately let WHMCS own the session and share it (the cart starts
+        // its session AFTER this boot), which keeps login state consistent.
         if (!defined('CLIENTAREA')) {
             define('CLIENTAREA', true);
         }

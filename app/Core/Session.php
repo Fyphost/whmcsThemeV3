@@ -29,16 +29,29 @@ final class Session
 {
     private bool $started = false;
 
+    /** Whether this class started (and therefore owns the cookie for) the session. */
+    private bool $ownsSession = false;
+
     /** @var array<string,mixed> Resolved cookie params for the request. */
     private array $cookieParams = [];
 
     public function start(): void
     {
-        if ($this->started || session_status() === PHP_SESSION_ACTIVE) {
-            $this->started = true;
+        if ($this->started) {
             return;
         }
 
+        // If WHMCS (booted before us) already started a session, SHARE it rather
+        // than starting a second session with a different name + cookie. This is
+        // what makes login state persist: reads and writes use the same session.
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            $this->started = true;
+            $this->ownsSession = false;
+            $this->touchCreated();
+            return;
+        }
+
+        $this->ownsSession = true;
         $this->cookieParams = $this->resolveCookieParams();
 
         session_name((string) config('session.name', 'DEDICATEDCART'));
@@ -47,11 +60,18 @@ final class Session
         session_start();
         $this->started = true;
 
-        // Re-assert the cookie with our exact attributes so later bootstrapping
-        // (WHMCS init.php) cannot replace it with a dropped/secure-only cookie.
+        // Re-assert the cookie with our exact attributes so later code cannot
+        // replace it with a dropped/secure-only cookie.
         $this->sendCookie();
 
-        // Mitigate fixation: rotate id periodically.
+        $this->touchCreated();
+    }
+
+    /**
+     * Periodically rotate the session id to mitigate fixation.
+     */
+    private function touchCreated(): void
+    {
         if (!isset($_SESSION['_created'])) {
             $_SESSION['_created'] = time();
         } elseif (time() - (int) $_SESSION['_created'] > 1800) {
@@ -91,10 +111,11 @@ final class Session
 
     /**
      * Explicitly (re)send the session cookie with our resolved attributes.
+     * No-op when we don't own the session (WHMCS manages its own cookie).
      */
     private function sendCookie(): void
     {
-        if (headers_sent() || $this->cookieParams === []) {
+        if (!$this->ownsSession || headers_sent() || $this->cookieParams === []) {
             return;
         }
         $p = $this->cookieParams;
@@ -161,21 +182,23 @@ final class Session
         if (session_status() !== PHP_SESSION_ACTIVE) {
             return;
         }
-        if ($this->cookieParams === []) {
-            $this->cookieParams = $this->resolveCookieParams();
-        }
         session_regenerate_id(true);
-        // Re-send with our attributes (session_regenerate_id may emit a cookie
-        // using whatever ini settings are active, e.g. ones WHMCS changed).
-        $this->sendCookie();
+        // Re-send with our attributes only when we own the cookie; when sharing
+        // WHMCS's session we let WHMCS's own cookie handling apply.
+        if ($this->ownsSession) {
+            if ($this->cookieParams === []) {
+                $this->cookieParams = $this->resolveCookieParams();
+            }
+            $this->sendCookie();
+        }
     }
 
     public function destroy(): void
     {
         $_SESSION = [];
         if (session_status() === PHP_SESSION_ACTIVE) {
-            // Expire the client cookie too.
-            if (!headers_sent()) {
+            // Expire our client cookie only when we own it.
+            if ($this->ownsSession && !headers_sent()) {
                 $p = $this->cookieParams ?: $this->resolveCookieParams();
                 setcookie(session_name(), '', [
                     'expires'  => time() - 3600,
