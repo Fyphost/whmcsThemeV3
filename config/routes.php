@@ -28,6 +28,29 @@ use DedicatedCart\Http\Middleware\ThrottleRequests;
 use DedicatedCart\Http\Middleware\VerifyCsrf;
 
 return static function (Router $router): void {
+    // --- Health / deployment check ------------------------------------------
+    // Visit https://cart.domain.com/health to confirm which build is live and
+    // whether your session/login is being recognised. Safe to leave enabled:
+    // it only reveals the current visitor's own session state.
+    $router->get('/health', static function ($request) {
+        return \DedicatedCart\Core\Response::json([
+            'app'            => 'dedicated-cart',
+            'build'          => 'session-share-2026-06-02',
+            'time'           => date('c'),
+            'whmcs_booted'   => class_exists(\WHMCS\Database\Capsule::class),
+            'session_active' => session_status() === PHP_SESSION_ACTIVE,
+            'session_name'   => session_name(),
+            'session_id_set' => session_id() !== '',
+            'authenticated'  => !empty($_SESSION['cart_client_id']),
+            'client_id'      => $_SESSION['cart_client_id'] ?? null,
+            'https'          => (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off')
+                                || strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https',
+            'opcache_enabled' => function_exists('opcache_get_status')
+                ? (bool) (@opcache_get_status(false)['opcache_enabled'] ?? false)
+                : false,
+        ]);
+    });
+
     // --- Public / catalogue --------------------------------------------------
     $router->get('/', HomeController::class . '@index');
     $router->get('/servers', ProductController::class . '@index');
