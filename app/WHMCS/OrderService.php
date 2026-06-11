@@ -55,7 +55,6 @@ final class OrderService
                 'userid'        => $clientId,
                 'contactid'     => 0,
                 'requestor_id'  => 0,
-                'admin_id'      => 0,
                 'date'          => $now,
                 'nameservers'   => '',
                 'transfersecret' => '',
