@@ -90,7 +90,7 @@ final class OrderService
 
             // Persist promo usage count if a promotion was applied.
             if (!empty($promo['id'])) {
-                Capsule::table('tblpromotions')->where('id', (int) $promo['id'])->increment('numused');
+                Capsule::table('tblpromotions')->where('id', (int) $promo['id'])->increment('uses');
             }
 
             Capsule::connection()->commit();
@@ -146,7 +146,6 @@ final class OrderService
             'dedicatedip'        => '',
             'assignedips'        => '',
             'notes'              => '',
-            'status'             => 'Pending',
         ]);
 
         // Selected configurable options.
