@@ -146,7 +146,6 @@ final class OrderService
             'dedicatedip'        => '',
             'assignedips'        => '',
             'notes'              => '',
-            'status'             => 'Pending',
         ]);
 
         // Selected configurable options.
