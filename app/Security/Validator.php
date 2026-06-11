@@ -94,7 +94,13 @@ final class Validator
                 }
                 return true;
             case 'min':
-                if (is_numeric($str)) {
+                // A field's "size" is its numeric value only when it is
+                // explicitly declared numeric/int; otherwise it is the string
+                // length. We must NOT switch on whether the *input* happens to
+                // look numeric, or a numeric-looking postcode/password would be
+                // compared by value instead of length (e.g. "712416" failing
+                // "max:20", or the 4-digit "1234" wrongly passing "min:8").
+                if ($this->isNumericField($field)) {
                     if ((float) $str < (float) $param) {
                         return $this->fail($field, "{$label} must be at least {$param}.");
                     }
@@ -103,7 +109,7 @@ final class Validator
                 }
                 return true;
             case 'max':
-                if (is_numeric($str)) {
+                if ($this->isNumericField($field)) {
                     if ((float) $str > (float) $param) {
                         return $this->fail($field, "{$label} must not exceed {$param}.");
                     }
@@ -145,6 +151,23 @@ final class Validator
     private function fail(string $field, string $message): bool
     {
         $this->errors[$field] = $message;
+        return false;
+    }
+
+    /**
+     * A field is compared numerically by min/max only when it is explicitly
+     * declared as int/numeric. This keeps length rules (e.g. postcode max:20)
+     * working for inputs that merely look like numbers.
+     */
+    private function isNumericField(string $field): bool
+    {
+        $ruleString = $this->rules[$field] ?? '';
+        foreach (explode('|', $ruleString) as $rule) {
+            $name = explode(':', $rule, 2)[0];
+            if ($name === 'int' || $name === 'numeric') {
+                return true;
+            }
+        }
         return false;
     }
 

@@ -57,6 +57,22 @@ final class Session
         session_name((string) config('session.name', 'DEDICATEDCART'));
         session_set_cookie_params($this->cookieParams);
 
+        // CRITICAL: after closing WHMCS's session above, PHP still holds
+        // WHMCS's session id in memory. A plain session_start() would REUSE
+        // that id and ignore our own cookie - so the cart login written under
+        // our cookie's id on one request is read back under WHMCS's id on the
+        // next, and the visitor is silently treated as a guest ("login doesn't
+        // stick"). Re-seed the id from OUR cookie (or mint a brand-new id for a
+        // first-time visitor) so the cart session is always keyed to the cookie
+        // the browser actually returns - never to WHMCS's leftover id.
+        $cookieName = session_name();
+        $presented = isset($_COOKIE[$cookieName]) ? (string) $_COOKIE[$cookieName] : '';
+        if ($presented !== '' && $this->isValidSessionId($presented)) {
+            session_id($presented);
+        } else {
+            session_id(session_create_id());
+        }
+
         @session_start();
         $this->started = true;
 
@@ -65,6 +81,19 @@ final class Session
         $this->sendCookie();
 
         $this->touchCreated();
+    }
+
+    /**
+     * Validate that a presented session id is well-formed before we adopt it,
+     * so a malformed cookie can't trigger a session_start() warning. This
+     * mirrors PHP's own accepted id alphabet (session.sid_* settings) and stays
+     * permissive enough for any id we generate ourselves.
+     */
+    private function isValidSessionId(string $id): bool
+    {
+        return $id !== ''
+            && strlen($id) <= 256
+            && preg_match('/^[A-Za-z0-9,\-]+$/', $id) === 1;
     }
 
     /**
