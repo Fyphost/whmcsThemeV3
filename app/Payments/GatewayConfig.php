@@ -14,9 +14,9 @@ use function DedicatedCart\Support\config;
  *
  * Primary source is the WHMCS gateway configuration (tblpaymentgateways), so
  * the cart genuinely "uses the WHMCS Razorpay / PayPal gateway module" - the
- * same keys, same sandbox/live flag. Values from .env act as a fallback /
- * override for environments where the cart DB user can't read the encrypted
- * gateway table.
+ * same keys, same sandbox/live flag. Values from .env act as an OVERRIDE: when
+ * set they win over the table, because WHMCS stores secrets (keySecret /
+ * secretKey) ENCRYPTED and the cart cannot decrypt them for API auth.
  */
 final class GatewayConfig
 {
@@ -71,10 +71,19 @@ final class GatewayConfig
     public function razorpay(): array
     {
         $settings = $this->all('razorpay');
+
+        // .env values OVERRIDE the WHMCS gateway table when present. WHMCS stores
+        // keySecret ENCRYPTED in tblpaymentgateways, and the cart cannot decrypt
+        // it - so using the table value verbatim for API auth yields a 401. When
+        // RAZORPAY_KEY_SECRET (etc.) are set in .env, they take precedence.
+        $envId     = (string) config('payments.razorpay.key_id', '');
+        $envSecret = (string) config('payments.razorpay.key_secret', '');
+        $envHook   = (string) config('payments.razorpay.webhook_secret', '');
+
         return [
-            'key_id'         => $settings['keyId'] ?? $settings['key_id'] ?? (string) config('payments.razorpay.key_id', ''),
-            'key_secret'     => $settings['keySecret'] ?? $settings['key_secret'] ?? (string) config('payments.razorpay.key_secret', ''),
-            'webhook_secret' => $settings['webhookSecret'] ?? (string) config('payments.razorpay.webhook_secret', ''),
+            'key_id'         => $envId !== ''     ? $envId     : ($settings['keyId'] ?? $settings['key_id'] ?? ''),
+            'key_secret'     => $envSecret !== '' ? $envSecret : ($settings['keySecret'] ?? $settings['key_secret'] ?? ''),
+            'webhook_secret' => $envHook !== ''   ? $envHook   : ($settings['webhookSecret'] ?? ''),
         ];
     }
 
@@ -87,8 +96,13 @@ final class GatewayConfig
     public function paypal(): array
     {
         $settings = $this->all('paypalcheckout');
-        $clientId = $settings['clientID'] ?? $settings['clientId'] ?? $settings['client_id'] ?? (string) config('payments.paypal.client_id', '');
-        $secret = $settings['secretKey'] ?? $settings['secret'] ?? $settings['client_secret'] ?? (string) config('payments.paypal.client_secret', '');
+
+        // As with Razorpay, prefer explicit .env credentials when present.
+        $envId     = (string) config('payments.paypal.client_id', '');
+        $envSecret = (string) config('payments.paypal.client_secret', '');
+
+        $clientId = $envId !== ''     ? $envId     : ($settings['clientID'] ?? $settings['clientId'] ?? $settings['client_id'] ?? '');
+        $secret   = $envSecret !== '' ? $envSecret : ($settings['secretKey'] ?? $settings['secret'] ?? $settings['client_secret'] ?? '');
         $sandbox = ($settings['sandbox'] ?? '') === 'on' || ($settings['testMode'] ?? '') === 'on';
         $mode = $sandbox ? 'sandbox' : (string) config('payments.paypal.mode', 'live');
 
