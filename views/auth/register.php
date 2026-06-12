@@ -39,7 +39,7 @@ $this->layout('layouts.app', ['title' => 'Create account']);
             <div>
                 <label class="text-sm font-medium">Country</label>
                 <select name="country" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-800">
-                    <?php foreach ($countries as $code => $name): ?>
+                    <?php foreach (\DedicatedCart\Support\countries() as $code => $name): ?>
                         <option value="<?= $this->e($code) ?>" <?= ((string) old('country', 'IN') === $code) ? 'selected' : '' ?>><?= $this->e($name) ?></option>
                     <?php endforeach; ?>
                 </select>

@@ -11,11 +11,9 @@ $appName = (string) config('app.name', 'Dedicated Servers');
 <header class="sticky top-0 z-40 border-b border-slate-200/70 bg-white/80 backdrop-blur dark:border-slate-800 dark:bg-slate-900/80">
     <div class="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <div class="flex items-center gap-8">
-            <a href="<?= $this->e(url('/')) ?>" class="flex items-center gap-2 text-lg font-extrabold tracking-tight">
-                <span class="grid h-9 w-9 place-items-center rounded-xl bg-brand-600 text-white shadow-lg shadow-brand-600/30">
-                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M7 7h.01M7 17h.01"/></svg>
-                </span>
-                <span><?= $this->e($appName) ?></span>
+            <a href="<?= $this->e(url('/')) ?>" class="flex items-center" aria-label="<?= $this->e($appName) ?>">
+                <img src="https://www.fyphost.com/wp-content/uploads/2025/05/cropped-20250506_170831_00006.png"
+                     alt="<?= $this->e($appName) ?>" class="h-8 w-auto sm:h-9" loading="eager" decoding="async">
             </a>
             <nav class="hidden items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-300 md:flex">
                 <a class="transition hover:text-brand-600" href="<?= $this->e(url('servers')) ?>">Dedicated Servers</a>
