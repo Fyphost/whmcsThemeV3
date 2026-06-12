@@ -11,10 +11,12 @@ use DedicatedCart\Core\Session;
 use DedicatedCart\Core\View;
 use DedicatedCart\Security\Csrf;
 use DedicatedCart\WHMCS\Auth;
-use DedicatedCart\WHMCS\ProductService;
+
+use function DedicatedCart\Support\config;
 
 /**
- * Landing page - hero + featured dedicated server plans.
+ * No on-site catalogue: the homepage redirects to the main marketing site.
+ * Products are added to the cart exclusively via /order.php?pid=...
  */
 final class HomeController extends Controller
 {
@@ -22,19 +24,14 @@ final class HomeController extends Controller
         View $view,
         Session $session,
         Auth $auth,
-        Csrf $csrf,
-        private ProductService $products
+        Csrf $csrf
     ) {
         parent::__construct($view, $session, $auth, $csrf);
     }
 
     public function index(Request $request): Response
     {
-        $featured = array_slice($this->products->list(['sort' => 'price_asc']), 0, 3);
-
-        return $this->render('home.index', [
-            'title'    => 'Premium Dedicated Servers',
-            'featured' => $featured,
-        ]);
+        $url = (string) config('catalog.url', '');
+        return $url !== '' ? Response::redirect($url) : $this->redirect('cart');
     }
 }

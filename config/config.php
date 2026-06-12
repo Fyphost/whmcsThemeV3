@@ -51,6 +51,31 @@ return [
         'collation'        => 'utf8mb4_unicode_ci',
     ],
 
+    // Catalogue behaviour. There is no on-site product browsing: products are
+    // entered via order.php?pid=...; the homepage/catalogue redirect here.
+    'catalog' => [
+        'url' => rtrim((string) env('CATALOG_URL', 'https://www.fyphost.com'), '/'),
+        // Optional explicit product-type mapping. Format: "gid:type,gid:type"
+        // where type is one of: hosting | vps | dedicated | other.
+        // Anything not listed is auto-detected from the server module + name.
+        'type_map' => (static function (): array {
+            $map = [];
+            foreach (array_filter(explode(',', (string) env('PRODUCT_TYPE_MAP', ''))) as $pair) {
+                $parts = explode(':', trim($pair), 2);
+                if (count($parts) === 2 && is_numeric($parts[0])) {
+                    $map[(int) $parts[0]] = trim($parts[1]);
+                }
+            }
+            return $map;
+        })(),
+    ],
+
+    'domain' => [
+        // Whois/availability API: POST {"domain":"example.com"}.
+        'api_url' => rtrim((string) env('DOMAIN_API_URL', 'https://getapi-whois.fyphost.net'), '/'),
+        'api_key' => (string) env('DOMAIN_API_KEY', ''),
+    ],
+
     'payments' => [
         'razorpay' => [
             'key_id'         => env('RAZORPAY_KEY_ID', ''),

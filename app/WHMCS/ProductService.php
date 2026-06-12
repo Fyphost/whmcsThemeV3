@@ -131,6 +131,8 @@ final class ProductService
             'id'           => $productId,
             'gid'          => (int) ($row['gid'] ?? 0),
             'type'         => (string) ($row['type'] ?? 'server'),
+            'product_type' => \DedicatedCart\Catalog\ProductType::resolve($row),
+            'free_domain'  => \DedicatedCart\Catalog\ProductType::freeDomain($row),
             'name'         => (string) $row['name'],
             'description'  => $this->cleanDescription((string) ($row['description'] ?? '')),
             'specs'        => $specs,

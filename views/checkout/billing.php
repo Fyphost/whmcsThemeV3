@@ -44,8 +44,8 @@ $client = $client ?? [];
                 <div>
                     <label class="text-sm font-medium">Country</label>
                     <select name="country" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-800">
-                        <?php $sel = (string) ($client['country'] ?? old('country', 'IN')); ?>
-                        <?php foreach (['IN' => 'India', 'US' => 'United States', 'GB' => 'United Kingdom', 'CA' => 'Canada', 'AU' => 'Australia', 'AE' => 'UAE', 'SG' => 'Singapore', 'DE' => 'Germany', 'FR' => 'France', 'NL' => 'Netherlands'] as $c => $n): ?>
+                        <?php $sel = strtoupper((string) ($client['country'] ?? old('country', 'IN'))); ?>
+                        <?php foreach (\DedicatedCart\Support\countries() as $c => $n): ?>
                             <option value="<?= $c ?>" <?= $sel === $c ? 'selected' : '' ?>><?= $this->e($n) ?></option>
                         <?php endforeach; ?>
                     </select>
