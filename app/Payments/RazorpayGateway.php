@@ -123,6 +123,11 @@ final class RazorpayGateway implements PaymentGateway
             CURLOPT_USERPWD        => $this->keyId . ':' . $this->keySecret,
             CURLOPT_CUSTOMREQUEST  => $method,
             CURLOPT_HTTPHEADER     => $headers,
+            // Fail fast if outbound HTTPS to Razorpay is blocked/dropped, so the
+            // controller can return a clean JSON error instead of the request
+            // hanging until the web server emits an HTML 504 (which the browser
+            // reports as a generic "Network error").
+            CURLOPT_CONNECTTIMEOUT => 10,
             CURLOPT_TIMEOUT        => 30,
             CURLOPT_SSL_VERIFYPEER => true,
         ]);

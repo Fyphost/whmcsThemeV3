@@ -85,10 +85,20 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
         btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>';
         fetch(u('payment/razorpay/create'), {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': window.CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': window.CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
             credentials: 'same-origin',
             body: JSON.stringify({ invoice_id: <?= (int) $pending['invoice_id'] ?> })
-        }).then(function (r) { return r.json(); }).then(function (data) {
+        }).then(function (r) {
+            // Read as text first so a non-JSON response (HTML 500/502/504, auth
+            // redirect, etc.) surfaces the real status instead of a generic error.
+            return r.text().then(function (text) {
+                try { return JSON.parse(text); }
+                catch (e) {
+                    var snippet = (text || '').replace(/<[^>]*>/g, ' ').trim().slice(0, 140);
+                    throw new Error('Payment service error (HTTP ' + r.status + ')' + (snippet ? ': ' + snippet : ''));
+                }
+            });
+        }).then(function (data) {
             if (!data.success) { window.cartToast(data.message || 'Could not start payment', 'error'); btn.disabled = false; btn.textContent = 'Retry payment'; return; }
             var options = {
                 key: data.key_id,
@@ -119,7 +129,7 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
             };
             var rzp = new Razorpay(options);
             rzp.open();
-        }).catch(function () { window.cartToast('Network error', 'error'); btn.disabled = false; btn.textContent = 'Retry payment'; });
+        }).catch(function (err) { window.cartToast((err && err.message) ? err.message : 'Network error', 'error'); btn.disabled = false; btn.textContent = 'Retry payment'; });
     });
 })();
 </script>
