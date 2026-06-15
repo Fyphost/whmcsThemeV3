@@ -157,4 +157,42 @@ final class PricingService
     {
         return self::CYCLES[$key]['whmcs'] ?? 'Monthly';
     }
+
+    /**
+     * Resolve a currency id from an ISO code (e.g. "USD", "INR"). Returns 0 if
+     * the code is unknown so the caller can fall back to the default currency.
+     */
+    public function currencyIdForCode(string $code): int
+    {
+        $code = strtoupper(trim($code));
+        if ($code === '') {
+            return 0;
+        }
+        try {
+            $row = Capsule::table('tblcurrencies')->whereRaw('UPPER(code) = ?', [$code])->first();
+            return $row ? (int) $row->id : 0;
+        } catch (Throwable $e) {
+            return 0;
+        }
+    }
+
+    /**
+     * Normalise an inbound billing-cycle value (WHMCS name, key, or month
+     * count) into our internal cycle key. Returns '' when unrecognised so the
+     * caller applies the default (longest) term.
+     */
+    public function normaliseCycle(string $value): string
+    {
+        $v = strtolower(trim($value));
+        $v = str_replace([' ', '-', '_'], '', $v);
+        return match ($v) {
+            'monthly', '1', '1month', '1mo'                       => 'monthly',
+            'quarterly', '3', '3months', 'quarter'                => 'quarterly',
+            'semiannually', 'semiannual', '6', '6months'          => 'semiannually',
+            'annually', 'annual', 'yearly', '12', '12months', '1year' => 'annually',
+            'biennially', 'biennial', '24', '24months', '2year', '2years' => 'biennially',
+            'triennially', 'triennial', '36', '36months', '3year', '3years' => 'triennially',
+            default => '',
+        };
+    }
 }

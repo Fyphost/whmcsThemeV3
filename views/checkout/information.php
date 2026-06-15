@@ -57,8 +57,8 @@ $this->layout('layouts.app', ['title' => 'Checkout']);
                             <div>
                                 <label class="text-sm font-medium">Country</label>
                                 <select name="country" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-800">
-                                    <?php foreach (['IN' => 'India', 'US' => 'United States', 'GB' => 'United Kingdom', 'AU' => 'Australia', 'AE' => 'UAE', 'SG' => 'Singapore', 'DE' => 'Germany'] as $c => $n): ?>
-                                        <option value="<?= $c ?>"><?= $this->e($n) ?></option>
+                                    <?php foreach (\DedicatedCart\Support\countries() as $c => $n): ?>
+                                        <option value="<?= $c ?>" <?= ((string) old('country', 'IN') === $c) ? 'selected' : '' ?>><?= $this->e($n) ?></option>
                                     <?php endforeach; ?>
                                 </select>
                             </div>

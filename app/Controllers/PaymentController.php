@@ -72,6 +72,7 @@ final class PaymentController extends Controller
             'order_id' => $order['id'],
             'amount'   => $amountMinor,
             'currency' => $currency['code'],
+            'method'   => $this->normaliseMethod($request->string('method')),
             'prefill'  => [
                 'name'    => trim((string) ($client['firstname'] ?? '') . ' ' . ($client['lastname'] ?? '')),
                 'email'   => (string) ($client['email'] ?? ''),
@@ -272,6 +273,16 @@ final class PaymentController extends Controller
     }
 
     // ------------------------------------------------------------------ Helpers
+
+    /**
+     * Restrict the requested Razorpay Checkout method to a known set so we can
+     * open the widget focused on UPI / Net Banking / Cards / Wallets.
+     */
+    private function normaliseMethod(string $method): string
+    {
+        $method = strtolower(trim($method));
+        return in_array($method, ['upi', 'netbanking', 'card', 'wallet'], true) ? $method : '';
+    }
 
     /**
      * Load an invoice and ensure it belongs to the authenticated client.

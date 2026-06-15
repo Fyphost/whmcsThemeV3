@@ -15,6 +15,7 @@ use DedicatedCart\Models\Cart as CartModel;
 use DedicatedCart\Models\CartRecovery;
 use DedicatedCart\Security\Csrf;
 use DedicatedCart\WHMCS\Auth;
+use DedicatedCart\WHMCS\ConfigOptionService;
 use Throwable;
 
 /**
@@ -27,7 +28,8 @@ final class CartController extends Controller
         Session $session,
         Auth $auth,
         Csrf $csrf,
-        private CartManager $cart
+        private CartManager $cart,
+        private ConfigOptionService $configOptions
     ) {
         parent::__construct($view, $session, $auth, $csrf);
     }
@@ -41,6 +43,21 @@ final class CartController extends Controller
     {
         $this->withContext($request);
         $summary = $this->cart->summary();
+        $currencyId = (int) ($summary['currency']['id'] ?? 0);
+
+        // Attach the product's configurable-option groups (OS, location, etc.)
+        // plus the currently-selected choice per option, so the cart can offer
+        // VPS/hosting configuration inline.
+        foreach ($summary['items'] as &$item) {
+            $groups = $this->configOptions->forProduct((int) $item['product_id'], $currencyId);
+            $selected = [];
+            foreach (($item['config_options'] ?? []) as $sel) {
+                $selected[(int) $sel['configid']] = ['optionid' => (int) $sel['optionid'], 'qty' => (int) ($sel['qty'] ?? 1)];
+            }
+            $item['config_groups']   = $groups;
+            $item['config_selected'] = $selected;
+        }
+        unset($item);
 
         return $this->render('cart.index', [
             'title'   => 'Your Cart',
