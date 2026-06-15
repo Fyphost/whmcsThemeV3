@@ -39,7 +39,7 @@ return static function (Router $router): void {
         $whmcsPath = (string) \DedicatedCart\Support\config('whmcs.path', '');
         return \DedicatedCart\Core\Response::json([
             'app'             => 'dedicated-cart',
-            'build'           => 'nocache-isolated-2026-06-02c',
+            'build'           => 'cart-overhaul-2026-06-15',
             'time'            => date('c'),
             'whmcs_path'      => $whmcsPath,
             'whmcs_init_found' => $whmcsPath !== '' && is_file($whmcsPath . '/init.php'),
