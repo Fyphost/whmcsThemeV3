@@ -62,8 +62,14 @@ $money = static function (float $a) use ($cur): string {
                         <?php endforeach; ?>
                     </select>
                     <div class="text-right">
+                        <?php if (!empty($item['formatted_savings'])): ?>
+                            <span class="mb-1 inline-block rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">Save <?= $this->e($item['formatted_savings']) ?></span>
+                        <?php endif; ?>
                         <div class="text-2xl font-extrabold text-brand-600"><?= $this->e($item['formatted_monthly']) ?><span class="text-sm font-semibold text-slate-400">/mo</span></div>
-                        <div class="text-xs text-slate-400"><?= $this->e($item['formatted_first']) ?> for <?= (int) $item['billing_months'] ?> mo</div>
+                        <?php if (!empty($item['formatted_monthly_baseline']) && (float) ($item['monthly_baseline'] ?? 0) > (float) ($item['monthly_eq'] ?? 0)): ?>
+                            <div class="text-xs text-slate-400 line-through"><?= $this->e($item['formatted_monthly_baseline']) ?>/mo</div>
+                        <?php endif; ?>
+                        <div class="mt-0.5 text-xs text-slate-400"><?= $this->e($item['formatted_first']) ?> billed for <?= (int) $item['billing_months'] ?> mo</div>
                     </div>
                 </div>
             </div>

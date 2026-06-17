@@ -149,6 +149,15 @@ final class PriceCalculator
         // shown in the UI even on multi-year terms.
         $monthlyEq = round(($recurring + $configRecurring) / $months, 2);
 
+        // Savings vs paying monthly (product price only), for the struck-through
+        // price + "Save X" badge in the Hostinger-style cart.
+        $baselineMonthly = isset($cycles['monthly']) ? (float) $cycles['monthly']['amount'] : null;
+        $productMonthlyEq = round($recurring / $months, 2);
+        $savingsTotal = ($baselineMonthly !== null && $baselineMonthly > $productMonthlyEq)
+            ? round(($baselineMonthly - $productMonthlyEq) * $months, 2)
+            : 0.0;
+        $curr = $product['pricing']['currency'];
+
         return [
             'line_id'              => $item->lineId,
             'product_id'           => $item->productId,
@@ -169,10 +178,14 @@ final class PriceCalculator
             'config_options'       => $configLines,
             'first_payment'        => $firstPayment,
             'monthly_eq'           => $monthlyEq,
+            'monthly_baseline'     => $baselineMonthly,
+            'savings_total'        => $savingsTotal,
             'taxed'                => 1,
-            'formatted_recurring'  => $this->pricing->format($recurring + $configRecurring, $product['pricing']['currency']),
-            'formatted_monthly'    => $this->pricing->format($monthlyEq, $product['pricing']['currency']),
-            'formatted_first'      => $this->pricing->format($firstPayment, $product['pricing']['currency']),
+            'formatted_recurring'  => $this->pricing->format($recurring + $configRecurring, $curr),
+            'formatted_monthly'    => $this->pricing->format($monthlyEq, $curr),
+            'formatted_monthly_baseline' => $baselineMonthly !== null ? $this->pricing->format($baselineMonthly, $curr) : '',
+            'formatted_savings'    => $savingsTotal > 0 ? $this->pricing->format($savingsTotal, $curr) : '',
+            'formatted_first'      => $this->pricing->format($firstPayment, $curr),
         ];
     }
 

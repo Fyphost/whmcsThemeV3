@@ -50,6 +50,10 @@ final class OrderEntryController extends Controller
             return $this->redirectAway();
         }
 
+        // Each order link starts a fresh single-plan cart (Hostinger-style),
+        // so refreshing or re-opening the link never stacks duplicate items.
+        $this->cart->clear();
+
         // Apply currency first so the priced cart uses the requested currency.
         $currencyCode = $request->string('currency');
         if ($currencyCode !== '') {
