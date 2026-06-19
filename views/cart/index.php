@@ -19,7 +19,7 @@ $ccode = strtoupper((string) ($cur['code'] ?? 'USD'));
 $domainValueMap = ['USD' => '12.99', 'INR' => '999', 'EUR' => '11.99', 'GBP' => '9.99', 'AUD' => '18.99', 'CAD' => '17.99', 'AED' => '47', 'SGD' => '17', 'NZD' => '19.99'];
 $dvNum = $domainValueMap[$ccode] ?? '12.99';
 $freeDomainValue = ($cur['prefix'] ?? '') . $dvNum . ($cur['suffix'] ?? '');
-$zeroPrice = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '');
+$zeroPrice = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '') . '/yr';
 ?>
 <?php $this->section('content'); ?>
 <div class="mx-auto max-w-3xl px-4 pb-36 pt-6 sm:px-6 sm:pt-8">
@@ -126,7 +126,7 @@ $zeroPrice = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '');
                 <?php endif; ?>
                 <div class="flex items-center gap-2 font-semibold">
                     <svg class="h-5 w-5 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 010 18M12 3a15 15 0 000 18"/></svg>
-                    Free domain for 1 year
+                    <?= $eligibleFree ? 'Free domain for 1 year' : 'Choose your domain' ?>
                 </div>
                 <div class="mt-3 flex gap-2">
                     <input type="text" data-domain-input value="<?= $this->e((string) ($item['domain'] ?? '')) ?>" placeholder="Search a name, e.g. recognirx"
@@ -288,7 +288,7 @@ $zeroPrice = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '');
                             var orig = r.price ? '<span class="mr-1 text-xs text-slate-400 line-through">' + esc((r.currency ? r.currency + ' ' : '') + r.price) + '</span>' : '';
                             priceHtml = orig + '<span class="font-bold text-emerald-600">' + esc(zero) + '</span>';
                         } else {
-                            priceHtml = '<span class="font-semibold">' + (r.price ? esc((r.currency ? r.currency + ' ' : '') + r.price) : 'Available') + '</span>';
+                            priceHtml = '<span class="font-semibold">' + (r.price ? esc((r.currency ? r.currency + ' ' : '') + r.price + '/yr') : 'Available') + '</span>';
                         }
                         var action = r.available
                             ? '<button type="button" data-domain-use="' + esc(r.domain) + '" class="ml-3 flex-none rounded-lg bg-brand-600 px-3 py-1 text-xs font-semibold text-white">Select</button>'

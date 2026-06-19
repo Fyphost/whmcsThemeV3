@@ -157,11 +157,9 @@ final class PriceCalculator
         // shown in the UI even on multi-year terms.
         $monthlyEq = round(($recurring + $configRecurring) / $months, 2);
 
-        // "Regular" anchor price, always shown struck-through. It is 70-85%
-        // above our actual price, deterministic per product so it stays stable
-        // across reloads (no jitter between requests).
-        $markup = 1.70 + (($product['id'] % 16) / 100.0); // 1.70 .. 1.85
-        $anchorMonthly = round($monthlyEq * $markup, 2);
+        // "Regular" anchor price, always shown struck-through. It is 1.6× our
+        // actual monthly price — a fixed multiplier rather than a variable range.
+        $anchorMonthly = round($monthlyEq * 1.6, 2);
         $savingsTotal = round(($anchorMonthly - $monthlyEq) * $months, 2);
         $savingsPct = $anchorMonthly > 0.0 ? (int) round((1 - ($monthlyEq / $anchorMonthly)) * 100) : 0;
         $curr = $product['pricing']['currency'];
