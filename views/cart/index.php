@@ -32,7 +32,9 @@ $money = static function (float $a) use ($cur): string {
             $cycles = $item['available_cycles'] ?? [];
             $type = (string) ($item['product_type'] ?? 'other');
             $fd = $item['free_domain'] ?? ['enabled' => false, 'terms' => [], 'tlds' => []];
-            $fdEligible = !empty($fd['enabled']) && (empty($fd['terms']) || in_array($item['billing_cycle'], $fd['terms'], true));
+            $fdEligible = !empty($item['free_domain_eligible']);
+            $fdOffered = !empty($fd['enabled']);
+            $fdValue = (string) ($item['free_domain_value_formatted'] ?? '');
         ?>
         <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900" data-line="<?= $this->e($lineId) ?>">
             <div class="flex items-start justify-between gap-4">
@@ -74,11 +76,19 @@ $money = static function (float $a) use ($cur): string {
                     <svg class="mt-0.5 h-5 w-5 flex-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
                     <span>Great news! This plan includes a <strong>FREE domain for 1 year</strong><?= !empty($fd['tlds']) ? ' (' . $this->e(implode(', ', array_map(fn($t) => '.' . $t, $fd['tlds']))) . ')' : '' ?> on this term.</span>
                 </div>
+            <?php elseif ($fdOffered): ?>
+                <div class="mt-4 flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
+                    <svg class="mt-0.5 h-5 w-5 flex-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M12 8v4m0 4h.01"/><circle cx="12" cy="12" r="9"/></svg>
+                    <span><strong>Want a Free Domain?</strong> Pick a 12-month+ plan<?= $fdValue !== '' ? '. Save ' . $this->e($fdValue) : '' ?>.</span>
+                </div>
             <?php endif; ?>
 
             <?php if (in_array($type, ['hosting', 'other'], true)): ?>
             <!-- Domain selection -->
-            <div class="mt-4 rounded-xl border border-slate-200 p-4 dark:border-slate-700" data-domain-box>
+            <div class="mt-4 rounded-xl border border-slate-200 p-4 dark:border-slate-700" data-domain-box
+                data-free-domain="<?= $fdEligible ? '1' : '0' ?>"
+                data-cur-prefix="<?= $this->e((string) ($cur['prefix'] ?? '')) ?>"
+                data-cur-suffix="<?= $this->e((string) ($cur['suffix'] ?? '')) ?>">
                 <div class="flex items-center gap-2 font-semibold">
                     <svg class="h-5 w-5 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 010 18M12 3a15 15 0 000 18"/></svg>
                     Choose your domain
@@ -221,6 +231,11 @@ $money = static function (float $a) use ($cur): string {
         var searchBtn = card.querySelector('[data-domain-search]');
         var input = card.querySelector('[data-domain-input]');
         var result = card.querySelector('[data-domain-result]');
+        var domainBox = card.querySelector('[data-domain-box]');
+        var freeDomain = !!(domainBox && domainBox.getAttribute('data-free-domain') === '1');
+        var curPrefix = domainBox ? (domainBox.getAttribute('data-cur-prefix') || '') : '';
+        var curSuffix = domainBox ? (domainBox.getAttribute('data-cur-suffix') || '') : '';
+        function freeLabel(){ return curPrefix + '0' + curSuffix + '/yr'; }
         if (searchBtn && input && result) {
             searchBtn.addEventListener('click', function () {
                 var domain = input.value.trim();
@@ -230,8 +245,14 @@ $money = static function (float $a) use ($cur): string {
                     if (!res.ok || !res.body.success) { result.innerHTML = '<span class="text-rose-600">' + ((res.body && res.body.message) || 'Search failed') + '</span>'; return; }
                     var r = res.body.result;
                     if (r.available) {
-                        var price = r.price ? ' — ' + (r.currency ? r.currency + ' ' : '') + r.price : '';
-                        result.innerHTML = '<span class="font-semibold text-emerald-600">' + r.domain + ' is available' + price + '</span> ' +
+                        var price;
+                        if (freeDomain) {
+                            // Plan includes a free domain for 1 year on this term.
+                            price = ' — <span class="font-semibold text-emerald-600">' + freeLabel() + '</span> <span class="text-xs text-slate-400 line-through">' + (r.price ? ((r.currency ? r.currency + ' ' : '') + r.price) : '') + '</span>';
+                        } else {
+                            price = r.price ? ' — ' + (r.currency ? r.currency + ' ' : '') + r.price : '';
+                        }
+                        result.innerHTML = '<span class="font-semibold text-emerald-600">' + r.domain + ' is available</span>' + price + ' ' +
                             '<button type="button" data-domain-use class="ml-2 rounded bg-brand-600 px-3 py-1 text-xs font-semibold text-white">Use this domain</button>';
                         var useBtn = result.querySelector('[data-domain-use]');
                         if (useBtn) { useBtn.addEventListener('click', function () { input.value = r.domain; applyCard(card); }); }

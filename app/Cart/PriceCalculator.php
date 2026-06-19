@@ -10,6 +10,8 @@ use DedicatedCart\WHMCS\ProductService;
 use DedicatedCart\WHMCS\PromotionService;
 use DedicatedCart\WHMCS\TaxService;
 
+use function DedicatedCart\Support\config;
+
 /**
  * Turns a set of CartItems into a fully-priced cart summary. All prices are
  * resolved live from the WHMCS product/option/pricing tables, then discount
@@ -84,6 +86,12 @@ final class PriceCalculator
 
         $total = round($subtotal + (float) $tax['total'], 2);
 
+        // --- Marketing savings figure ---------------------------------------
+        // Shown as "You saved <amount> on this order" across the cart and every
+        // checkout step. Expressed as a multiple of the order total.
+        $savingsMultiplier = (float) config('cart.savings_multiplier', 1.6);
+        $savings = round($total * $savingsMultiplier, 2);
+
         return [
             'items'          => $lineItems,
             'currency'       => $currency,
@@ -102,12 +110,14 @@ final class PriceCalculator
             'tax2_name'      => $tax['name2'],
             'tax_total'      => $tax['total'],
             'total'          => $total,
+            'savings_amount' => $savings,
             'formatted'      => [
                 'items_total' => $this->pricing->format($itemsTotal, $currency),
                 'discount'    => $this->pricing->format($discount, $currency),
                 'subtotal'    => $this->pricing->format($subtotal, $currency),
                 'tax'         => $this->pricing->format((float) $tax['total'], $currency),
                 'total'       => $this->pricing->format($total, $currency),
+                'savings'     => $this->pricing->format($savings, $currency),
             ],
         ];
     }
@@ -149,12 +159,32 @@ final class PriceCalculator
         // shown in the UI even on multi-year terms.
         $monthlyEq = round(($recurring + $configRecurring) / $months, 2);
 
+        // --- Free-domain eligibility ----------------------------------------
+        // A free domain is only granted on annual+ terms (>= 12 months). When
+        // the product enables a free domain but the chosen term is shorter
+        // (e.g. monthly), the cart shows an upsell instead of the free-domain
+        // badge. If WHMCS lists explicit qualifying payment terms, the chosen
+        // cycle must also be one of them.
+        $freeDomain = $product['free_domain'] ?? ['enabled' => false, 'terms' => [], 'tlds' => []];
+        $freeDomainEligible = !empty($freeDomain['enabled'])
+            && $months >= 12
+            && (empty($freeDomain['terms']) || in_array($cycleKey, $freeDomain['terms'], true));
+
+        $currency = $product['pricing']['currency'] ?? [];
+        $freeDomainValue = round(
+            (float) config('domain.free_value', 1199) * (float) ($currency['rate'] ?? 1.0),
+            2
+        );
+
         return [
             'line_id'              => $item->lineId,
             'product_id'           => $item->productId,
             'name'                 => $product['name'],
             'product_type'         => $product['product_type'] ?? 'other',
-            'free_domain'          => $product['free_domain'] ?? ['enabled' => false, 'terms' => [], 'tlds' => []],
+            'free_domain'          => $freeDomain,
+            'free_domain_eligible' => $freeDomainEligible,
+            'free_domain_value'    => $freeDomainValue,
+            'free_domain_value_formatted' => $this->pricing->format($freeDomainValue, $currency),
             'specs'                => $product['specs'],
             'domain'               => $item->domain,
             'billing_cycle'        => $cycleKey,
