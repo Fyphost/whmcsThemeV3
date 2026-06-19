@@ -74,6 +74,18 @@ return [
         // Whois/availability API: POST {"domain":"example.com"}.
         'api_url' => rtrim((string) env('DOMAIN_API_URL', 'https://getapi-whois.fyphost.net'), '/'),
         'api_key' => (string) env('DOMAIN_API_KEY', ''),
+        // Headline value of the free domain, expressed in the store's DEFAULT
+        // currency. Used for the "Save ₹1,199.00" upsell when a plan qualifies
+        // for a free domain only on annual+ terms. Converted to the customer's
+        // currency using the WHMCS currency rate.
+        'free_value' => (float) env('DOMAIN_FREE_VALUE', 1199),
+    ],
+
+    'cart' => [
+        // Marketing "You saved …" figure shown on the cart/checkout summary,
+        // expressed as a multiple of the order total (e.g. 1.6 => the customer
+        // is shown savings worth 1.6x of what they are paying today).
+        'savings_multiplier' => (float) env('CART_SAVINGS_MULTIPLIER', 1.6),
     ],
 
     'payments' => [
