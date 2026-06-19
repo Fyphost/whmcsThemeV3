@@ -126,11 +126,16 @@ $zeroPrice = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '') . '/yr';
                 <?php endif; ?>
                 <div class="flex items-center gap-2 font-semibold">
                     <svg class="h-5 w-5 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 010 18M12 3a15 15 0 000 18"/></svg>
-                    <?= $eligibleFree ? 'Free domain for 1 year' : 'Choose your domain' ?>
+                    Free domain for 1 year
                 </div>
                 <div class="mt-3 flex gap-2">
-                    <input type="text" data-domain-input value="<?= $this->e((string) ($item['domain'] ?? '')) ?>" placeholder="Search a name, e.g. recognirx"
-                        class="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-800">
+                    <div class="relative min-w-0 flex-1">
+                        <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+                        </span>
+                        <input type="text" data-domain-input value="<?= $this->e((string) ($item['domain'] ?? '')) ?>" placeholder="Search a name, e.g. recognirx"
+                            class="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-sm dark:border-slate-700 dark:bg-slate-800">
+                    </div>
                     <button type="button" data-domain-search class="rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700">Search</button>
                 </div>
                 <div data-domain-result class="mt-3 space-y-2 text-sm"></div>
@@ -284,11 +289,11 @@ $zeroPrice = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '') . '/yr';
                         if (!r.available) {
                             priceHtml = '<span class="text-slate-400">Taken</span>';
                         } else if (freeEligible) {
-                            // Free domain for 1 year -> show the price as 0 in the cart currency.
-                            var orig = r.price ? '<span class="mr-1 text-xs text-slate-400 line-through">' + esc((r.currency ? r.currency + ' ' : '') + r.price) + '</span>' : '';
-                            priceHtml = orig + '<span class="font-bold text-emerald-600">' + esc(zero) + '</span>';
+                            // Free domain for 1 year -> show ₹0/yr or $0/yr.
+                            priceHtml = '<span class="font-bold text-emerald-600">' + esc(zero) + '</span>';
                         } else {
-                            priceHtml = '<span class="font-semibold">' + (r.price ? esc((r.currency ? r.currency + ' ' : '') + r.price + '/yr') : 'Available') + '</span>';
+                            // Not eligible for free domain yet -> still show ₹0/yr as the price (they'll get it free on yearly+).
+                            priceHtml = '<span class="font-bold text-emerald-600">' + esc(zero) + '</span>';
                         }
                         var action = r.available
                             ? '<button type="button" data-domain-use="' + esc(r.domain) + '" class="ml-3 flex-none rounded-lg bg-brand-600 px-3 py-1 text-xs font-semibold text-white">Select</button>'

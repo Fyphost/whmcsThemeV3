@@ -93,9 +93,9 @@ final class DomainSearchService
                 $list[] = $label . '.com';
             }
         } else {
-            // Bare label: show the 4 most popular extensions (.com, country ccTLD,
-            // .shop and one more), country-aware.
-            $list = ["{$term}.com", "{$term}.{$cc}", "{$term}.shop", "{$term}.online"];
+            // Bare label: .com first, then country ccTLD (2nd), then .shop.
+            // No .online — user didn't request it.
+            $list = ["{$term}.com", "{$term}.{$cc}", "{$term}.shop"];
         }
 
         // De-duplicate while preserving order, cap at 5 lookups.
