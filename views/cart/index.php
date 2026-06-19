@@ -47,7 +47,7 @@ $zeroPrice = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '') . '/yr';
             $showRecommend = $recKey !== null && $recKey !== $item['billing_cycle'] && $recMonths > $months;
         ?>
         <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6"
-             data-line="<?= $this->e($lineId) ?>" data-cycle="<?= $this->e($item['billing_cycle']) ?>" data-free-eligible="<?= $eligibleFree ? '1' : '0' ?>" data-months="<?= $months ?>" data-zero="<?= $this->e($zeroPrice) ?>">
+             data-line="<?= $this->e($lineId) ?>" data-cycle="<?= $this->e($item['billing_cycle']) ?>" data-free-eligible="<?= $months >= 12 ? '1' : '0' ?>" data-months="<?= $months ?>" data-zero="<?= $this->e($zeroPrice) ?>">
             <div class="flex items-start justify-between gap-3">
                 <div class="flex items-center gap-3">
                     <span class="grid h-10 w-10 flex-none place-items-center rounded-xl bg-brand-50 text-brand-600 dark:bg-slate-800">
@@ -113,21 +113,25 @@ $zeroPrice = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '') . '/yr';
 
             <?php if (in_array($type, ['hosting', 'other'], true)): ?>
             <div class="mt-4 rounded-xl border border-slate-200 p-4 dark:border-slate-700" data-domain-box>
-                <?php if ($eligibleFree): ?>
+                <?php if ($months >= 12): ?>
                     <div class="mb-3 flex items-start gap-2 rounded-lg bg-emerald-50 p-2.5 text-sm text-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-200">
                         <svg class="mt-0.5 h-5 w-5 flex-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
                         <span><strong>FREE domain for 1 year</strong> is included with this term — search and claim it now, or pick it later.</span>
                     </div>
-                <?php elseif ($freeOn): ?>
+                    <div class="flex items-center gap-2 font-semibold">
+                        <svg class="h-5 w-5 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 010 18M12 3a15 15 0 000 18"/></svg>
+                        Free domain for 1 year
+                    </div>
+                <?php else: ?>
                     <div class="mb-3 flex items-start gap-2 rounded-lg bg-amber-50 p-2.5 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
                         <svg class="mt-0.5 h-5 w-5 flex-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M12 9v4m0 4h.01M10.3 3.86l-8 14A1 1 0 003.17 19h17.66a1 1 0 00.87-1.5l-8-14a1 1 0 00-1.74 0z"/></svg>
                         <span><strong>Want a Free Domain?</strong> Pick a 12-month+ plan and save <strong><?= $this->e($freeDomainValue) ?></strong>. <button type="button" data-period-option="annually" class="font-bold underline">Switch to yearly</button></span>
                     </div>
+                    <div class="flex items-center gap-2 font-semibold text-slate-500">
+                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 010 18M12 3a15 15 0 000 18"/></svg>
+                        Choose your domain
+                    </div>
                 <?php endif; ?>
-                <div class="flex items-center gap-2 font-semibold">
-                    <svg class="h-5 w-5 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 010 18M12 3a15 15 0 000 18"/></svg>
-                    Free domain for 1 year
-                </div>
                 <div class="mt-3 flex gap-2">
                     <div class="relative min-w-0 flex-1">
                         <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
