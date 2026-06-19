@@ -14,6 +14,12 @@ $cur = $summary['currency'] ?? ['prefix' => '', 'suffix' => ''];
 $catalog = (string) config('catalog.url', '');
 $userCountry = $user_country ?? 'IN';
 $money = static fn (float $a): string => ($cur['prefix'] ?? '') . number_format($a, 2) . ($cur['suffix'] ?? '');
+// Representative free-domain value shown in the upsell, by currency.
+$ccode = strtoupper((string) ($cur['code'] ?? 'USD'));
+$domainValueMap = ['USD' => '12.99', 'INR' => '999', 'EUR' => '11.99', 'GBP' => '9.99', 'AUD' => '18.99', 'CAD' => '17.99', 'AED' => '47', 'SGD' => '17', 'NZD' => '19.99'];
+$dvNum = $domainValueMap[$ccode] ?? '12.99';
+$freeDomainValue = ($cur['prefix'] ?? '') . $dvNum . ($cur['suffix'] ?? '');
+$zeroPrice = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '');
 ?>
 <?php $this->section('content'); ?>
 <div class="mx-auto max-w-3xl px-4 pb-36 pt-6 sm:px-6 sm:pt-8">
@@ -41,7 +47,7 @@ $money = static fn (float $a): string => ($cur['prefix'] ?? '') . number_format(
             $showRecommend = $recKey !== null && $recKey !== $item['billing_cycle'] && $recMonths > $months;
         ?>
         <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6"
-             data-line="<?= $this->e($lineId) ?>" data-cycle="<?= $this->e($item['billing_cycle']) ?>" data-free-eligible="<?= $eligibleFree ? '1' : '0' ?>" data-months="<?= $months ?>">
+             data-line="<?= $this->e($lineId) ?>" data-cycle="<?= $this->e($item['billing_cycle']) ?>" data-free-eligible="<?= $eligibleFree ? '1' : '0' ?>" data-months="<?= $months ?>" data-zero="<?= $this->e($zeroPrice) ?>">
             <div class="flex items-start justify-between gap-3">
                 <div class="flex items-center gap-3">
                     <span class="grid h-10 w-10 flex-none place-items-center rounded-xl bg-brand-50 text-brand-600 dark:bg-slate-800">
@@ -115,12 +121,12 @@ $money = static fn (float $a): string => ($cur['prefix'] ?? '') . number_format(
                 <?php elseif ($freeOn): ?>
                     <div class="mb-3 flex items-start gap-2 rounded-lg bg-amber-50 p-2.5 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
                         <svg class="mt-0.5 h-5 w-5 flex-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M12 9v4m0 4h.01M10.3 3.86l-8 14A1 1 0 003.17 19h17.66a1 1 0 00.87-1.5l-8-14a1 1 0 00-1.74 0z"/></svg>
-                        <span>Choose <strong>12 months or longer</strong> and your domain is <strong>FREE for 1 year</strong>. <button type="button" data-period-option="annually" class="font-bold underline">Switch to yearly</button></span>
+                        <span><strong>Want a Free Domain?</strong> Pick a 12-month+ plan and save <strong><?= $this->e($freeDomainValue) ?></strong>. <button type="button" data-period-option="annually" class="font-bold underline">Switch to yearly</button></span>
                     </div>
                 <?php endif; ?>
                 <div class="flex items-center gap-2 font-semibold">
                     <svg class="h-5 w-5 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 010 18M12 3a15 15 0 000 18"/></svg>
-                    Find your perfect domain
+                    Free domain for 1 year
                 </div>
                 <div class="mt-3 flex gap-2">
                     <input type="text" data-domain-input value="<?= $this->e((string) ($item['domain'] ?? '')) ?>" placeholder="Search a name, e.g. recognirx"
@@ -265,6 +271,7 @@ $money = static fn (float $a): string => ($cur['prefix'] ?? '') . number_format(
         var input = card.querySelector('[data-domain-input]');
         var result = card.querySelector('[data-domain-result]');
         var freeEligible = card.getAttribute('data-free-eligible') === '1';
+        var zero = card.getAttribute('data-zero') || '0';
         if (searchBtn && input && result) {
             var run = function () {
                 var term = input.value.trim();
@@ -272,19 +279,23 @@ $money = static fn (float $a): string => ($cur['prefix'] ?? '') . number_format(
                 result.innerHTML = '<span class="text-slate-400">Searching…</span>';
                 post('api/domain/search', { term: term, country: country }).then(function (res) {
                     if (!res.ok || !res.body.success) { result.innerHTML = '<span class="text-rose-600">' + esc((res.body && res.body.message) || 'Search failed') + '</span>'; return; }
-                    var rows = (res.body.results || []).map(function (r, i) {
-                        var freeFirst = freeEligible && r.available && i === 0;
-                        var right = r.available
-                            ? (freeFirst
-                                ? '<span class="font-bold text-emerald-600">FREE 1st year</span>'
-                                : '<span class="font-semibold">' + (r.price ? esc((r.currency ? r.currency + ' ' : '') + r.price) : 'Available') + '</span>')
-                            : '<span class="text-slate-400">Taken</span>';
+                    var rows = (res.body.results || []).map(function (r) {
+                        var priceHtml;
+                        if (!r.available) {
+                            priceHtml = '<span class="text-slate-400">Taken</span>';
+                        } else if (freeEligible) {
+                            // Free domain for 1 year -> show the price as 0 in the cart currency.
+                            var orig = r.price ? '<span class="mr-1 text-xs text-slate-400 line-through">' + esc((r.currency ? r.currency + ' ' : '') + r.price) + '</span>' : '';
+                            priceHtml = orig + '<span class="font-bold text-emerald-600">' + esc(zero) + '</span>';
+                        } else {
+                            priceHtml = '<span class="font-semibold">' + (r.price ? esc((r.currency ? r.currency + ' ' : '') + r.price) : 'Available') + '</span>';
+                        }
                         var action = r.available
                             ? '<button type="button" data-domain-use="' + esc(r.domain) + '" class="ml-3 flex-none rounded-lg bg-brand-600 px-3 py-1 text-xs font-semibold text-white">Select</button>'
                             : '';
-                        return '<div class="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700">' +
-                            '<span class="min-w-0 truncate font-medium">' + esc(r.domain) + '</span>' +
-                            '<span class="flex flex-none items-center">' + right + action + '</span></div>';
+                        return '<div class="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700">' +
+                            '<span class="min-w-0 flex-1 break-all font-medium">' + esc(r.domain) + '</span>' +
+                            '<span class="flex flex-none items-center whitespace-nowrap">' + priceHtml + action + '</span></div>';
                     }).join('');
                     result.innerHTML = rows || '<span class="text-slate-400">No suggestions.</span>';
                     result.querySelectorAll('[data-domain-use]').forEach(function (b) {
