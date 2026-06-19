@@ -3,6 +3,7 @@
  * @var \DedicatedCart\Core\View $this
  * @var array<string,mixed> $summary
  * @var string|null $promo
+ * @var string $user_country
  */
 use function DedicatedCart\Support\url;
 use function DedicatedCart\Support\config;
@@ -11,38 +12,44 @@ $items = $summary['items'] ?? [];
 $f = $summary['formatted'] ?? [];
 $cur = $summary['currency'] ?? ['prefix' => '', 'suffix' => ''];
 $catalog = (string) config('catalog.url', '');
-$money = static function (float $a) use ($cur): string {
-    return ($cur['prefix'] ?? '') . number_format($a, 2) . ($cur['suffix'] ?? '');
-};
+$userCountry = $user_country ?? 'IN';
+$money = static fn (float $a): string => ($cur['prefix'] ?? '') . number_format($a, 2) . ($cur['suffix'] ?? '');
 ?>
 <?php $this->section('content'); ?>
-<div class="mx-auto max-w-3xl px-4 pb-32 pt-8 sm:px-6">
+<div class="mx-auto max-w-3xl px-4 pb-36 pt-6 sm:px-6 sm:pt-8">
     <h1 class="text-2xl font-extrabold tracking-tight sm:text-3xl">Your cart</h1>
 
     <?php if (empty($items)): ?>
-        <div class="mt-8 rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-700 dark:bg-slate-900">
+        <div class="mt-8 rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center dark:border-slate-700 dark:bg-slate-900">
             <p class="text-slate-500">Your cart is empty.</p>
             <a href="<?= $this->e($catalog ?: url('/')) ?>" class="mt-4 inline-block rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700">Browse plans</a>
         </div>
     <?php else: ?>
-    <div class="mt-6 space-y-5">
+    <div class="mt-6 space-y-5" data-country="<?= $this->e($userCountry) ?>">
 
         <?php foreach ($items as $item):
-            $lineId = (string) $item['line_id'];
-            $cycles = $item['available_cycles'] ?? [];
-            $type = (string) ($item['product_type'] ?? 'other');
-            $fd = $item['free_domain'] ?? ['enabled' => false, 'terms' => [], 'tlds' => []];
-            $fdEligible = !empty($fd['enabled']) && (empty($fd['terms']) || in_array($item['billing_cycle'], $fd['terms'], true));
+            $lineId  = (string) $item['line_id'];
+            $cycles  = $item['available_cycles'] ?? [];
+            $type    = (string) ($item['product_type'] ?? 'other');
+            $months  = (int) $item['billing_months'];
+            $fd      = $item['free_domain'] ?? ['enabled' => false, 'tlds' => []];
+            $freeOn  = !empty($fd['enabled']);
+            $eligibleFree = $freeOn && $months >= 12;
+            // Longest available term = best value, recommended.
+            $recKey = null; $recMonths = 0;
+            foreach ($cycles as $cy) { if ((int) $cy['months'] > $recMonths) { $recMonths = (int) $cy['months']; $recKey = $cy['key']; } }
+            $showRecommend = $recKey !== null && $recKey !== $item['billing_cycle'] && $recMonths > $months;
         ?>
-        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900" data-line="<?= $this->e($lineId) ?>">
-            <div class="flex items-start justify-between gap-4">
+        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6"
+             data-line="<?= $this->e($lineId) ?>" data-cycle="<?= $this->e($item['billing_cycle']) ?>" data-free-eligible="<?= $eligibleFree ? '1' : '0' ?>" data-months="<?= $months ?>">
+            <div class="flex items-start justify-between gap-3">
                 <div class="flex items-center gap-3">
                     <span class="grid h-10 w-10 flex-none place-items-center rounded-xl bg-brand-50 text-brand-600 dark:bg-slate-800">
                         <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M7 7h.01M7 17h.01"/></svg>
                     </span>
                     <div>
-                        <h3 class="text-base font-bold leading-tight"><?= $this->e($item['name']) ?></h3>
-                        <p class="text-xs uppercase tracking-wide text-slate-400"><?= $this->e($type) ?></p>
+                        <h3 class="text-base font-bold leading-tight sm:text-lg"><?= $this->e($item['name']) ?></h3>
+                        <p class="text-[11px] uppercase tracking-wide text-slate-400"><?= $this->e($type) ?> plan</p>
                     </div>
                 </div>
                 <button type="button" data-remove-item="<?= $this->e($lineId) ?>" class="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600" aria-label="Remove">
@@ -50,58 +57,83 @@ $money = static function (float $a) use ($cur): string {
                 </button>
             </div>
 
-            <!-- Billing period -->
-            <div class="mt-4">
-                <label class="text-xs font-semibold text-slate-500">Billing period</label>
-                <div class="mt-1.5 flex items-center justify-between gap-4">
-                    <select data-period class="w-56 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium dark:border-slate-700 dark:bg-slate-800">
-                        <?php foreach ($cycles as $cy): ?>
-                            <option value="<?= $this->e($cy['key']) ?>" <?= $cy['key'] === $item['billing_cycle'] ? 'selected' : '' ?>>
-                                <?= $this->e($cy['label']) ?> &mdash; <?= $this->e($money((float) $cy['monthly_eq'])) ?>/mo
-                            </option>
+
+            <div class="mt-4 grid gap-4 sm:grid-cols-2 sm:items-start">
+                <!-- Custom billing-period picker -->
+                <div x-data="{ open: false }" class="relative">
+                    <label class="text-xs font-semibold text-slate-500">Billing period</label>
+                    <button type="button" @click="open = !open"
+                        class="mt-1.5 flex w-full items-center justify-between gap-2 rounded-xl border-2 border-slate-200 bg-white px-4 py-3 text-left text-sm font-semibold transition hover:border-brand-400 dark:border-slate-700 dark:bg-slate-800">
+                        <span><?= $this->e($item['billing_cycle_label']) ?> · <?= $this->e($item['formatted_monthly']) ?>/mo</span>
+                        <svg class="h-4 w-4 flex-none text-slate-400 transition" :class="open && 'rotate-180'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+                    </button>
+                    <div x-show="open" x-cloak @click.outside="open = false" x-transition
+                        class="absolute z-20 mt-2 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                        <?php foreach ($cycles as $cy):
+                            $isSel = $cy['key'] === $item['billing_cycle'];
+                            $isRec = $cy['key'] === $recKey;
+                        ?>
+                        <button type="button" data-period-option="<?= $this->e($cy['key']) ?>"
+                            class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm transition hover:bg-brand-50 dark:hover:bg-slate-800 <?= $isSel ? 'bg-brand-50/70 dark:bg-slate-800' : '' ?>">
+                            <span class="flex items-center gap-2 font-semibold">
+                                <?= $this->e($cy['label']) ?>
+                                <?php if ($isRec): ?><span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">Best value</span><?php endif; ?>
+                            </span>
+                            <span class="font-bold text-brand-600"><?= $this->e($money((float) $cy['monthly_eq'])) ?>/mo</span>
+                        </button>
                         <?php endforeach; ?>
-                    </select>
-                    <div class="text-right">
-                        <?php if (!empty($item['formatted_savings'])): ?>
-                            <span class="mb-1 inline-block rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">Save <?= $this->e($item['formatted_savings']) ?></span>
-                        <?php endif; ?>
-                        <div class="text-2xl font-extrabold text-brand-600"><?= $this->e($item['formatted_monthly']) ?><span class="text-sm font-semibold text-slate-400">/mo</span></div>
-                        <?php if (!empty($item['formatted_monthly_baseline']) && (float) ($item['monthly_baseline'] ?? 0) > (float) ($item['monthly_eq'] ?? 0)): ?>
-                            <div class="text-xs text-slate-400 line-through"><?= $this->e($item['formatted_monthly_baseline']) ?>/mo</div>
-                        <?php endif; ?>
-                        <div class="mt-0.5 text-xs text-slate-400"><?= $this->e($item['formatted_first']) ?> billed for <?= (int) $item['billing_months'] ?> mo</div>
                     </div>
+                </div>
+
+                <!-- Price -->
+                <div class="sm:text-right">
+                    <?php if ((int) ($item['savings_percent'] ?? 0) > 0): ?>
+                        <span class="mb-1 inline-block rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">Save <?= (int) $item['savings_percent'] ?>%</span>
+                    <?php endif; ?>
+                    <div class="text-2xl font-extrabold text-brand-600 sm:text-3xl"><?= $this->e($item['formatted_monthly']) ?><span class="text-sm font-semibold text-slate-400">/mo</span></div>
+                    <div class="text-xs text-slate-400 line-through"><?= $this->e($item['formatted_monthly_anchor']) ?>/mo</div>
+                    <div class="mt-0.5 text-xs text-slate-400"><?= $this->e($item['formatted_first']) ?> billed for <?= $months ?> mo</div>
                 </div>
             </div>
 
-
-            <?php if ($fdEligible): ?>
-                <div class="mt-4 flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-200">
-                    <svg class="mt-0.5 h-5 w-5 flex-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
-                    <span>Great news! This plan includes a <strong>FREE domain for 1 year</strong><?= !empty($fd['tlds']) ? ' (' . $this->e(implode(', ', array_map(fn($t) => '.' . $t, $fd['tlds']))) . ')' : '' ?> on this term.</span>
-                </div>
+            <?php if ($showRecommend): ?>
+                <button type="button" data-period-option="<?= $this->e($recKey) ?>"
+                    class="mt-3 flex w-full items-center gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-left text-xs font-medium text-amber-800 transition hover:bg-amber-100 dark:bg-amber-900/20 dark:text-amber-200">
+                    <svg class="h-4 w-4 flex-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                    Switch to <?= $recMonths ?> months to unlock the biggest discount.
+                </button>
             <?php endif; ?>
 
+
             <?php if (in_array($type, ['hosting', 'other'], true)): ?>
-            <!-- Domain selection -->
             <div class="mt-4 rounded-xl border border-slate-200 p-4 dark:border-slate-700" data-domain-box>
+                <?php if ($eligibleFree): ?>
+                    <div class="mb-3 flex items-start gap-2 rounded-lg bg-emerald-50 p-2.5 text-sm text-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-200">
+                        <svg class="mt-0.5 h-5 w-5 flex-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
+                        <span><strong>FREE domain for 1 year</strong> is included with this term — search and claim it now, or pick it later.</span>
+                    </div>
+                <?php elseif ($freeOn): ?>
+                    <div class="mb-3 flex items-start gap-2 rounded-lg bg-amber-50 p-2.5 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
+                        <svg class="mt-0.5 h-5 w-5 flex-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M12 9v4m0 4h.01M10.3 3.86l-8 14A1 1 0 003.17 19h17.66a1 1 0 00.87-1.5l-8-14a1 1 0 00-1.74 0z"/></svg>
+                        <span>Choose <strong>12 months or longer</strong> and your domain is <strong>FREE for 1 year</strong>. <button type="button" data-period-option="annually" class="font-bold underline">Switch to yearly</button></span>
+                    </div>
+                <?php endif; ?>
                 <div class="flex items-center gap-2 font-semibold">
                     <svg class="h-5 w-5 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 010 18M12 3a15 15 0 000 18"/></svg>
-                    Choose your domain
+                    Find your perfect domain
                 </div>
                 <div class="mt-3 flex gap-2">
-                    <input type="text" data-domain-input value="<?= $this->e((string) ($item['domain'] ?? '')) ?>" placeholder="yourdomain.com"
+                    <input type="text" data-domain-input value="<?= $this->e((string) ($item['domain'] ?? '')) ?>" placeholder="Search a name, e.g. recognirx"
                         class="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-800">
                     <button type="button" data-domain-search class="rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700">Search</button>
                 </div>
-                <div data-domain-result class="mt-2 text-sm"></div>
-                <button type="button" data-domain-later class="mt-2 text-xs font-medium text-slate-400 hover:text-brand-600">I'll choose my domain later</button>
+                <div data-domain-result class="mt-3 space-y-2 text-sm"></div>
+                <button type="button" data-domain-later class="mt-2 text-xs font-medium text-slate-400 underline hover:text-brand-600">I'll choose my free domain later</button>
             </div>
             <?php endif; ?>
 
-
             <?php if (!empty($item['config_groups'])): ?>
-            <div class="mt-4 space-y-4">
+            <div class="mt-4 grid gap-4 sm:grid-cols-2">
                 <?php foreach ($item['config_groups'] as $group): ?>
                     <?php foreach ($group['options'] as $opt):
                         $sel = $item['config_selected'][$opt['id']]['optionid'] ?? null;
@@ -110,12 +142,11 @@ $money = static function (float $a) use ($cur): string {
                     ?>
                     <div>
                         <label class="text-xs font-semibold text-slate-500"><?= $this->e($opt['name']) ?></label>
-                        <?php if ($isQty): ?>
-                            <?php $choice = $opt['choices'][0] ?? null; ?>
+                        <?php if ($isQty): $choice = $opt['choices'][0] ?? null; ?>
                             <?php if ($choice): ?>
                             <input type="number" min="<?= (int) ($opt['qtyminimum'] ?: 0) ?>" max="<?= (int) ($opt['qtymaximum'] ?: 999) ?>"
                                 value="<?= (int) $selQty ?>" data-config="<?= (int) $opt['id'] ?>" data-optionid="<?= (int) $choice['id'] ?>"
-                                class="mt-1.5 w-32 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-800">
+                                class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-800">
                             <?php endif; ?>
                         <?php else: ?>
                             <select data-config="<?= (int) $opt['id'] ?>" class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-800">
@@ -131,20 +162,18 @@ $money = static function (float $a) use ($cur): string {
                     </div>
                     <?php endforeach; ?>
                 <?php endforeach; ?>
+                <div class="sm:col-span-2">
+                    <button type="button" data-apply="<?= $this->e($lineId) ?>" class="rounded-lg border border-slate-300 px-4 py-1.5 text-xs font-semibold transition hover:border-brand-500 hover:text-brand-600 dark:border-slate-700">Update configuration</button>
+                </div>
             </div>
             <?php endif; ?>
-
-            <div class="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 dark:border-slate-800">
-                <span class="text-xs text-slate-400">Prices shown per month; billed <?= $this->e($item['billing_cycle_label']) ?> upfront.</span>
-                <button type="button" data-apply="<?= $this->e($lineId) ?>" class="rounded-lg border border-slate-300 px-4 py-1.5 text-xs font-semibold transition hover:border-brand-500 hover:text-brand-600 dark:border-slate-700">Update</button>
-            </div>
         </div>
         <?php endforeach; ?>
     </div>
 
 
     <!-- Promo + totals -->
-    <div class="mt-6 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+    <div class="mt-6 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 sm:p-5">
         <form data-promo-form class="flex gap-2">
             <input type="text" name="promo_code" value="<?= $this->e((string) ($promo ?? '')) ?>" placeholder="Have a coupon code?"
                 class="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800">
@@ -158,20 +187,26 @@ $money = static function (float $a) use ($cur): string {
             <?php if (($summary['tax_total'] ?? 0) > 0): ?>
                 <div class="flex justify-between"><dt class="text-slate-500"><?= $this->e($summary['tax_name'] ?: 'Tax') ?></dt><dd><?= $this->e($f['tax'] ?? '') ?></dd></div>
             <?php endif; ?>
+            <?php if (($summary['savings_total'] ?? 0) > 0): ?>
+                <div class="mt-1 flex justify-between border-t border-dashed border-slate-200 pt-2 font-bold text-emerald-600 dark:border-slate-700"><dt>You save</dt><dd><?= $this->e($f['savings'] ?? '') ?></dd></div>
+            <?php endif; ?>
         </dl>
     </div>
     <?php endif; ?>
 </div>
 
 <?php if (!empty($items)): ?>
-<!-- Sticky total + continue bar -->
 <div class="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
-    <div class="mx-auto flex max-w-3xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-        <div>
-            <div class="text-lg font-extrabold">Total: <?= $this->e($f['total'] ?? '') ?></div>
-            <div class="text-xs text-slate-400">Due today &middot; taxes included where applicable</div>
+    <div class="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div class="min-w-0">
+            <div class="truncate text-base font-extrabold sm:text-lg">Total: <?= $this->e($f['total'] ?? '') ?></div>
+            <?php if (($summary['savings_total'] ?? 0) > 0): ?>
+                <div class="truncate text-xs font-semibold text-emerald-600">You save <?= $this->e($f['savings'] ?? '') ?></div>
+            <?php else: ?>
+                <div class="truncate text-xs text-slate-400">Taxes included where applicable</div>
+            <?php endif; ?>
         </div>
-        <a href="<?= $this->e(url('checkout/information')) ?>" class="rounded-xl bg-brand-600 px-8 py-3 text-sm font-semibold text-white shadow-lg shadow-brand-600/30 transition hover:bg-brand-700">Continue</a>
+        <a href="<?= $this->e(url('checkout/information')) ?>" class="flex-none rounded-xl bg-brand-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-brand-600/30 transition hover:bg-brand-700 sm:px-10">Continue</a>
     </div>
 </div>
 <?php endif; ?>
@@ -192,66 +227,76 @@ $money = static function (float $a) use ($cur): string {
         }).then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b }; }); });
     }
     function toast(m, t){ if (window.cartToast) { window.cartToast(m, t || 'info'); } }
+    var country = (document.querySelector('[data-country]') || {}).dataset ? document.querySelector('[data-country]').dataset.country : 'IN';
 
-    function collect(card){
+    function collect(card, cycleOverride){
         var payload = { line_id: card.getAttribute('data-line'), config: {} };
-        var period = card.querySelector('[data-period]');
-        payload.billing_cycle = period ? period.value : '';
+        payload.billing_cycle = cycleOverride || card.getAttribute('data-cycle') || '';
         var domain = card.querySelector('[data-domain-input]');
         if (domain) { payload.domain = domain.value.trim(); }
         card.querySelectorAll('[data-config]').forEach(function (el) {
             var cid = el.getAttribute('data-config');
             if (el.tagName === 'SELECT') {
                 if (el.value && el.value !== '0') { payload.config[cid] = { optionid: el.value, qty: 1 }; }
-            } else { // quantity input
+            } else {
                 payload.config[cid] = { optionid: el.getAttribute('data-optionid'), qty: parseInt(el.value || '1', 10) };
             }
         });
         return payload;
     }
-
-    function applyCard(card){
-        post('cart/update', collect(card)).then(function (res) {
+    function apply(card, cycleOverride){
+        post('cart/update', collect(card, cycleOverride)).then(function (res) {
             if (res.ok && res.body.success) { window.location.reload(); }
             else { toast((res.body && res.body.message) || 'Could not update cart', 'error'); }
         }).catch(function () { toast('Network error', 'error'); });
     }
+    function esc(s){ return String(s).replace(/[&<>"]/g, function (c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]; }); }
 
     document.querySelectorAll('[data-line]').forEach(function (card) {
-        var period = card.querySelector('[data-period]');
-        if (period) { period.addEventListener('change', function () { applyCard(card); }); }
-
+        // Custom period picker + recommendation + "switch to yearly".
+        card.querySelectorAll('[data-period-option]').forEach(function (btn) {
+            btn.addEventListener('click', function () { apply(card, btn.getAttribute('data-period-option')); });
+        });
         var applyBtn = card.querySelector('[data-apply]');
-        if (applyBtn) { applyBtn.addEventListener('click', function () { applyCard(card); }); }
+        if (applyBtn) { applyBtn.addEventListener('click', function () { apply(card); }); }
 
+        // Domain search -> ranked TLD suggestions.
         var searchBtn = card.querySelector('[data-domain-search]');
         var input = card.querySelector('[data-domain-input]');
         var result = card.querySelector('[data-domain-result]');
+        var freeEligible = card.getAttribute('data-free-eligible') === '1';
         if (searchBtn && input && result) {
-            searchBtn.addEventListener('click', function () {
-                var domain = input.value.trim();
-                if (!domain) { result.innerHTML = '<span class="text-rose-600">Enter a domain to search.</span>'; return; }
-                result.innerHTML = '<span class="text-slate-400">Checking ' + domain + '…</span>';
-                post('api/domain/search', { domain: domain }).then(function (res) {
-                    if (!res.ok || !res.body.success) { result.innerHTML = '<span class="text-rose-600">' + ((res.body && res.body.message) || 'Search failed') + '</span>'; return; }
-                    var r = res.body.result;
-                    if (r.available) {
-                        var price = r.price ? ' — ' + (r.currency ? r.currency + ' ' : '') + r.price : '';
-                        result.innerHTML = '<span class="font-semibold text-emerald-600">' + r.domain + ' is available' + price + '</span> ' +
-                            '<button type="button" data-domain-use class="ml-2 rounded bg-brand-600 px-3 py-1 text-xs font-semibold text-white">Use this domain</button>';
-                        var useBtn = result.querySelector('[data-domain-use]');
-                        if (useBtn) { useBtn.addEventListener('click', function () { input.value = r.domain; applyCard(card); }); }
-                    } else {
-                        result.innerHTML = '<span class="font-semibold text-rose-600">' + r.domain + ' is already taken.</span>';
-                    }
+            var run = function () {
+                var term = input.value.trim();
+                if (!term) { result.innerHTML = '<span class="text-rose-600">Enter a name to search.</span>'; return; }
+                result.innerHTML = '<span class="text-slate-400">Searching…</span>';
+                post('api/domain/search', { term: term, country: country }).then(function (res) {
+                    if (!res.ok || !res.body.success) { result.innerHTML = '<span class="text-rose-600">' + esc((res.body && res.body.message) || 'Search failed') + '</span>'; return; }
+                    var rows = (res.body.results || []).map(function (r, i) {
+                        var freeFirst = freeEligible && r.available && i === 0;
+                        var right = r.available
+                            ? (freeFirst
+                                ? '<span class="font-bold text-emerald-600">FREE 1st year</span>'
+                                : '<span class="font-semibold">' + (r.price ? esc((r.currency ? r.currency + ' ' : '') + r.price) : 'Available') + '</span>')
+                            : '<span class="text-slate-400">Taken</span>';
+                        var action = r.available
+                            ? '<button type="button" data-domain-use="' + esc(r.domain) + '" class="ml-3 flex-none rounded-lg bg-brand-600 px-3 py-1 text-xs font-semibold text-white">Select</button>'
+                            : '';
+                        return '<div class="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700">' +
+                            '<span class="min-w-0 truncate font-medium">' + esc(r.domain) + '</span>' +
+                            '<span class="flex flex-none items-center">' + right + action + '</span></div>';
+                    }).join('');
+                    result.innerHTML = rows || '<span class="text-slate-400">No suggestions.</span>';
+                    result.querySelectorAll('[data-domain-use]').forEach(function (b) {
+                        b.addEventListener('click', function () { input.value = b.getAttribute('data-domain-use'); apply(card); });
+                    });
                 }).catch(function () { result.innerHTML = '<span class="text-rose-600">Network error</span>'; });
-            });
+            };
+            searchBtn.addEventListener('click', run);
+            input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); run(); } });
         }
-
         var laterBtn = card.querySelector('[data-domain-later]');
-        if (laterBtn && input) {
-            laterBtn.addEventListener('click', function () { input.value = ''; applyCard(card); });
-        }
+        if (laterBtn && input) { laterBtn.addEventListener('click', function () { input.value = ''; apply(card); }); }
     });
 })();
 </script>

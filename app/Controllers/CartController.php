@@ -16,7 +16,11 @@ use DedicatedCart\Models\CartRecovery;
 use DedicatedCart\Security\Csrf;
 use DedicatedCart\WHMCS\Auth;
 use DedicatedCart\WHMCS\ConfigOptionService;
+use DedicatedCart\WHMCS\PricingService;
+use DedicatedCart\WHMCS\ProductService;
 use Throwable;
+
+use function DedicatedCart\Support\config;
 
 /**
  * Cart page + AJAX cart operations.
@@ -29,7 +33,9 @@ final class CartController extends Controller
         Auth $auth,
         Csrf $csrf,
         private CartManager $cart,
-        private ConfigOptionService $configOptions
+        private ConfigOptionService $configOptions,
+        private ProductService $products,
+        private PricingService $pricing
     ) {
         parent::__construct($view, $session, $auth, $csrf);
     }
@@ -42,6 +48,14 @@ final class CartController extends Controller
     public function index(Request $request): Response
     {
         $this->withContext($request);
+
+        // URL-driven configuration: /cart?pid=4&currency=USD&billingcycle=triennially&domain=...
+        // Configures a fresh single-plan cart, then redirects to the clean /cart
+        // URL so a refresh never re-adds the product.
+        if ($request->int('pid') > 0) {
+            return $this->configureFromUrl($request);
+        }
+
         $summary = $this->cart->summary();
         $currencyId = (int) ($summary['currency']['id'] ?? 0);
 
@@ -60,10 +74,47 @@ final class CartController extends Controller
         unset($item);
 
         return $this->render('cart.index', [
-            'title'   => 'Your Cart',
-            'summary' => $summary,
-            'promo'   => $this->cart->promoCode(),
+            'title'        => 'Your Cart',
+            'summary'      => $summary,
+            'promo'        => $this->cart->promoCode(),
+            'user_country' => strtoupper((string) (($this->auth->client()['country'] ?? '') ?: 'IN')),
         ]);
+    }
+
+    /**
+     * Build a fresh single-plan cart from URL parameters, then redirect to the
+     * clean cart URL.
+     */
+    private function configureFromUrl(Request $request): Response
+    {
+        $productId = $request->int('pid');
+        $this->cart->clear();
+
+        $currencyCode = $request->string('currency');
+        if ($currencyCode !== '') {
+            $currencyId = $this->pricing->currencyIdForCode($currencyCode);
+            if ($currencyId > 0) {
+                $this->cart->setCurrency($currencyId);
+            }
+        }
+
+        if ($this->products->find($productId, $this->cart->currencyId()) === null) {
+            $this->withError('That product is not available.');
+            $catalog = (string) config('catalog.url', '');
+            return $catalog !== '' ? Response::redirect($catalog) : $this->redirect('cart');
+        }
+
+        $cycle = $this->pricing->normaliseCycle($request->string('billingcycle'));
+        $this->cart->add($productId, $cycle, [], $request->string('domain'));
+
+        $promo = $request->string('promocode');
+        if ($promo !== '') {
+            $this->cart->applyPromo($promo);
+        }
+
+        ActivityLog::record('cart_url_config', ['product_id' => $productId, 'cycle' => $cycle ?: 'default'], $this->auth->id(), session_id(), $request->ip());
+
+        return $this->redirect('cart');
     }
 
     /**

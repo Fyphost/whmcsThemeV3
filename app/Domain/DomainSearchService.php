@@ -45,6 +45,86 @@ final class DomainSearchService
         return $this->normalise($domain, $data);
     }
 
+    /**
+     * Expand a search term into ranked candidate domains and look each up.
+     *
+     *  - "recognirx"     -> recognirx.com, recognirx.<ccTLD>, recognirx.shop, recognirx.online
+     *  - "recognirx.co"  -> recognirx.co (exact first), then recognirx.com
+     *
+     * @return array<int,array<string,mixed>>
+     */
+    public function suggest(string $term, string $country = ''): array
+    {
+        $candidates = $this->candidates($term, $country);
+        $results = [];
+        foreach ($candidates as $domain) {
+            try {
+                $results[] = $this->lookup($domain);
+            } catch (Throwable $e) {
+                $results[] = ['domain' => $domain, 'available' => false, 'premium' => false, 'price' => null, 'currency' => '', 'error' => true];
+            }
+        }
+        return $results;
+    }
+
+    /**
+     * Build the ranked candidate domain list for a search term.
+     *
+     * @return array<int,string>
+     */
+    public function candidates(string $term, string $country = ''): array
+    {
+        $term = strtolower(trim($term));
+        // Strip any scheme/path a user might paste.
+        $term = (string) preg_replace('#^https?://#', '', $term);
+        $term = explode('/', $term)[0];
+        $term = trim($term, '.');
+        if ($term === '') {
+            return [];
+        }
+
+        $cc = $this->ccTld($country);
+
+        if (str_contains($term, '.')) {
+            // A TLD was typed: show the exact domain first, then the .com variant.
+            $label = explode('.', $term)[0];
+            $list = [$term];
+            if ($label !== '') {
+                $list[] = $label . '.com';
+            }
+        } else {
+            // Bare label: show the 4 most popular extensions (.com, country ccTLD,
+            // .shop and one more), country-aware.
+            $list = ["{$term}.com", "{$term}.{$cc}", "{$term}.shop", "{$term}.online"];
+        }
+
+        // De-duplicate while preserving order, cap at 5 lookups.
+        $seen = [];
+        $out = [];
+        foreach ($list as $d) {
+            if ($d !== '' && !isset($seen[$d])) {
+                $seen[$d] = true;
+                $out[] = $d;
+            }
+        }
+        return array_slice($out, 0, 5);
+    }
+
+    /**
+     * Map a 2-letter country code to its common ccTLD (falls back to "co").
+     */
+    private function ccTld(string $country): string
+    {
+        $map = [
+            'IN' => 'in', 'US' => 'us', 'GB' => 'uk', 'AU' => 'com.au', 'CA' => 'ca',
+            'AE' => 'ae', 'SG' => 'sg', 'DE' => 'de', 'FR' => 'fr', 'NL' => 'nl',
+            'ES' => 'es', 'IT' => 'it', 'BR' => 'com.br', 'ZA' => 'co.za', 'NZ' => 'co.nz',
+            'JP' => 'jp', 'CN' => 'cn', 'RU' => 'ru', 'PK' => 'pk', 'BD' => 'com.bd',
+            'LK' => 'lk', 'NP' => 'com.np', 'ID' => 'id', 'MY' => 'com.my',
+        ];
+        return $map[strtoupper(trim($country))] ?? 'co';
+    }
+
 
     /**
      * Normalise varied upstream payloads into a stable shape.

@@ -42,6 +42,7 @@ final class PriceCalculator
         $productIds = [];
         $itemsTotal = 0.0;
         $recurringTotal = 0.0;
+        $savingsItems = 0.0;
 
         foreach ($items as $item) {
             $line = $this->priceItem($item, $currencyId);
@@ -52,6 +53,7 @@ final class PriceCalculator
             $productIds[] = $line['product_id'];
             $itemsTotal += (float) $line['first_payment'];
             $recurringTotal += (float) $line['recurring'] + (float) $line['config_recurring'];
+            $savingsItems += (float) ($line['savings_total'] ?? 0);
         }
 
         $itemsTotal = round($itemsTotal, 2);
@@ -84,6 +86,10 @@ final class PriceCalculator
 
         $total = round($subtotal + (float) $tax['total'], 2);
 
+        // Total savings shown to the customer = anchor-vs-actual savings on every
+        // line + any promo discount.
+        $savingsTotal = round($savingsItems + $discount, 2);
+
         return [
             'items'          => $lineItems,
             'currency'       => $currency,
@@ -102,12 +108,14 @@ final class PriceCalculator
             'tax2_name'      => $tax['name2'],
             'tax_total'      => $tax['total'],
             'total'          => $total,
+            'savings_total'  => $savingsTotal,
             'formatted'      => [
                 'items_total' => $this->pricing->format($itemsTotal, $currency),
                 'discount'    => $this->pricing->format($discount, $currency),
                 'subtotal'    => $this->pricing->format($subtotal, $currency),
                 'tax'         => $this->pricing->format((float) $tax['total'], $currency),
                 'total'       => $this->pricing->format($total, $currency),
+                'savings'     => $this->pricing->format($savingsTotal, $currency),
             ],
         ];
     }
@@ -149,13 +157,13 @@ final class PriceCalculator
         // shown in the UI even on multi-year terms.
         $monthlyEq = round(($recurring + $configRecurring) / $months, 2);
 
-        // Savings vs paying monthly (product price only), for the struck-through
-        // price + "Save X" badge in the Hostinger-style cart.
-        $baselineMonthly = isset($cycles['monthly']) ? (float) $cycles['monthly']['amount'] : null;
-        $productMonthlyEq = round($recurring / $months, 2);
-        $savingsTotal = ($baselineMonthly !== null && $baselineMonthly > $productMonthlyEq)
-            ? round(($baselineMonthly - $productMonthlyEq) * $months, 2)
-            : 0.0;
+        // "Regular" anchor price, always shown struck-through. It is 70-85%
+        // above our actual price, deterministic per product so it stays stable
+        // across reloads (no jitter between requests).
+        $markup = 1.70 + (($product['id'] % 16) / 100.0); // 1.70 .. 1.85
+        $anchorMonthly = round($monthlyEq * $markup, 2);
+        $savingsTotal = round(($anchorMonthly - $monthlyEq) * $months, 2);
+        $savingsPct = $anchorMonthly > 0.0 ? (int) round((1 - ($monthlyEq / $anchorMonthly)) * 100) : 0;
         $curr = $product['pricing']['currency'];
 
         return [
@@ -178,14 +186,16 @@ final class PriceCalculator
             'config_options'       => $configLines,
             'first_payment'        => $firstPayment,
             'monthly_eq'           => $monthlyEq,
-            'monthly_baseline'     => $baselineMonthly,
+            'monthly_anchor'       => $anchorMonthly,
             'savings_total'        => $savingsTotal,
+            'savings_percent'      => $savingsPct,
             'taxed'                => 1,
             'formatted_recurring'  => $this->pricing->format($recurring + $configRecurring, $curr),
             'formatted_monthly'    => $this->pricing->format($monthlyEq, $curr),
-            'formatted_monthly_baseline' => $baselineMonthly !== null ? $this->pricing->format($baselineMonthly, $curr) : '',
+            'formatted_monthly_anchor' => $this->pricing->format($anchorMonthly, $curr),
             'formatted_savings'    => $savingsTotal > 0 ? $this->pricing->format($savingsTotal, $curr) : '',
             'formatted_first'      => $this->pricing->format($firstPayment, $curr),
+            'formatted_anchor_first' => $this->pricing->format(round($anchorMonthly * $months, 2), $curr),
         ];
     }
 

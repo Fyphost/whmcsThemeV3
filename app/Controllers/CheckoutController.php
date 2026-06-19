@@ -231,12 +231,14 @@ final class CheckoutController extends Controller
 
         // Persist the pending order/invoice for the payment step.
         $this->session->set('pending_order', [
-            'order_id'   => $result['order_id'],
-            'invoice_id' => $result['invoice_id'],
-            'order_num'  => $result['order_num'],
-            'total'      => $result['total'],
-            'currency'   => $summary['currency'],
-            'gateway'    => $gateway,
+            'order_id'          => $result['order_id'],
+            'invoice_id'        => $result['invoice_id'],
+            'order_num'         => $result['order_num'],
+            'total'             => $result['total'],
+            'currency'          => $summary['currency'],
+            'gateway'           => $gateway,
+            'savings'           => $summary['savings_total'] ?? 0,
+            'formatted_savings' => $summary['formatted']['savings'] ?? '',
         ]);
 
         $this->cart->markConverted($result['order_id']);
