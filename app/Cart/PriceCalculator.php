@@ -126,9 +126,9 @@ final class PriceCalculator
 
         $cycles = $product['pricing']['cycles'] ?? [];
         $cycleKey = $item->billingCycle;
-        if (!isset($cycles[$cycleKey])) {
-            // Fall back to the cheapest available cycle.
-            $cycleKey = $product['pricing']['from']['key'] ?? array_key_first($cycles);
+        if ($cycleKey === '' || !isset($cycles[$cycleKey])) {
+            // Default to the longest available term (prefer 36 months / triennial).
+            $cycleKey = $this->defaultCycleKey($cycles);
         }
         if ($cycleKey === null || !isset($cycles[$cycleKey])) {
             return null;
@@ -137,6 +137,7 @@ final class PriceCalculator
 
         $recurring = (float) $cycle['amount'];
         $setup = (float) $cycle['setup'];
+        $months = max(1, (int) ($cycle['months'] ?? 1));
 
         // Configurable options
         $configGroups = $this->configOptions->forProduct($item->productId, $currencyId);
@@ -144,27 +145,88 @@ final class PriceCalculator
             $this->priceConfigSelections($item->configSelections, $configGroups, $cycleKey);
 
         $firstPayment = round($recurring + $setup + $configRecurring + $configSetup, 2);
+        // Monthly-equivalent of the whole recurring line (term price / months),
+        // shown in the UI even on multi-year terms.
+        $monthlyEq = round(($recurring + $configRecurring) / $months, 2);
+
+        // Savings vs paying monthly (product price only), for the struck-through
+        // price + "Save X" badge in the Hostinger-style cart.
+        $baselineMonthly = isset($cycles['monthly']) ? (float) $cycles['monthly']['amount'] : null;
+        $productMonthlyEq = round($recurring / $months, 2);
+        $savingsTotal = ($baselineMonthly !== null && $baselineMonthly > $productMonthlyEq)
+            ? round(($baselineMonthly - $productMonthlyEq) * $months, 2)
+            : 0.0;
+        $curr = $product['pricing']['currency'];
 
         return [
             'line_id'              => $item->lineId,
             'product_id'           => $item->productId,
             'name'                 => $product['name'],
+            'product_type'         => $product['product_type'] ?? 'other',
+            'free_domain'          => $product['free_domain'] ?? ['enabled' => false, 'terms' => [], 'tlds' => []],
             'specs'                => $product['specs'],
             'domain'               => $item->domain,
             'billing_cycle'        => $cycleKey,
             'billing_cycle_whmcs'  => $this->pricing->whmcsCycleName($cycleKey),
             'billing_cycle_label'  => $cycle['label'],
-            'billing_months'       => $cycle['months'],
+            'billing_months'       => $months,
+            'available_cycles'     => $this->cycleOptions($cycles),
             'recurring'            => round($recurring, 2),
             'setup'                => round($setup, 2),
             'config_recurring'     => round($configRecurring, 2),
             'config_setup'         => round($configSetup, 2),
             'config_options'       => $configLines,
             'first_payment'        => $firstPayment,
+            'monthly_eq'           => $monthlyEq,
+            'monthly_baseline'     => $baselineMonthly,
+            'savings_total'        => $savingsTotal,
             'taxed'                => 1,
-            'formatted_recurring'  => $this->pricing->format($recurring + $configRecurring, $product['pricing']['currency']),
-            'formatted_first'      => $this->pricing->format($firstPayment, $product['pricing']['currency']),
+            'formatted_recurring'  => $this->pricing->format($recurring + $configRecurring, $curr),
+            'formatted_monthly'    => $this->pricing->format($monthlyEq, $curr),
+            'formatted_monthly_baseline' => $baselineMonthly !== null ? $this->pricing->format($baselineMonthly, $curr) : '',
+            'formatted_savings'    => $savingsTotal > 0 ? $this->pricing->format($savingsTotal, $curr) : '',
+            'formatted_first'      => $this->pricing->format($firstPayment, $curr),
         ];
+    }
+
+    /**
+     * Choose the default billing cycle: the longest available term, preferring
+     * 36 months (triennially) per business rule, then 24, 12, 6, 3, 1.
+     *
+     * @param array<string,mixed> $cycles
+     */
+    private function defaultCycleKey(array $cycles): ?string
+    {
+        foreach (['triennially', 'biennially', 'annually', 'semiannually', 'quarterly', 'monthly'] as $key) {
+            if (isset($cycles[$key])) {
+                return $key;
+            }
+        }
+        return array_key_first($cycles) ?: null;
+    }
+
+    /**
+     * Compact list of selectable cycles for the period dropdown, with the
+     * monthly-equivalent price for each.
+     *
+     * @param array<string,mixed> $cycles
+     * @return array<int,array<string,mixed>>
+     */
+    private function cycleOptions(array $cycles): array
+    {
+        $out = [];
+        foreach ($cycles as $key => $c) {
+            $months = max(1, (int) ($c['months'] ?? 1));
+            $out[] = [
+                'key'        => $key,
+                'label'      => $c['label'],
+                'months'     => $months,
+                'amount'     => (float) $c['amount'],
+                'monthly_eq' => round(((float) $c['amount']) / $months, 2),
+                'formatted'  => $c['formatted'] ?? '',
+            ];
+        }
+        return $out;
     }
 
     /**

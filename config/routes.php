@@ -18,7 +18,9 @@ use DedicatedCart\Controllers\Admin\OrderController as AdminOrderController;
 use DedicatedCart\Controllers\AuthController;
 use DedicatedCart\Controllers\CartController;
 use DedicatedCart\Controllers\CheckoutController;
+use DedicatedCart\Controllers\DomainController;
 use DedicatedCart\Controllers\HomeController;
+use DedicatedCart\Controllers\OrderEntryController;
 use DedicatedCart\Controllers\PaymentController;
 use DedicatedCart\Controllers\ProductController;
 use DedicatedCart\Core\Router;
@@ -37,7 +39,7 @@ return static function (Router $router): void {
         $whmcsPath = (string) \DedicatedCart\Support\config('whmcs.path', '');
         return \DedicatedCart\Core\Response::json([
             'app'             => 'dedicated-cart',
-            'build'           => 'nocache-isolated-2026-06-02c',
+            'build'           => 'cart-overhaul-2026-06-15',
             'time'            => date('c'),
             'whmcs_path'      => $whmcsPath,
             'whmcs_init_found' => $whmcsPath !== '' && is_file($whmcsPath . '/init.php'),
@@ -60,6 +62,15 @@ return static function (Router $router): void {
 
     // --- Public / catalogue --------------------------------------------------
     $router->get('/', HomeController::class . '@index');
+
+    // URL-based product entry (no on-site catalogue). e.g.
+    //   /order.php?pid=4&billingcycle=triennially&currency=USD&domain=example.com
+    $router->get('/order.php', OrderEntryController::class . '@enter');
+    $router->get('/order', OrderEntryController::class . '@enter');
+
+    // Domain availability search (AJAX proxy to the Fyphost whois API).
+    $router->post('/api/domain/search', DomainController::class . '@search', [VerifyCsrf::class]);
+
     $router->get('/servers', ProductController::class . '@index');
     $router->get('/servers/{id}', ProductController::class . '@show');
     $router->get('/compare', ProductController::class . '@compare');
