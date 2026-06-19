@@ -84,6 +84,7 @@ $zeroPrice = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '') . '/yr';
                             <span class="flex items-center gap-2 font-semibold">
                                 <?= $this->e($cy['label']) ?>
                                 <?php if ($isRec): ?><span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">Best value</span><?php endif; ?>
+                                <?php if (!empty($cy['savings_pct']) && (int) $cy['savings_pct'] > 0): ?><span class="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-900/30 dark:text-rose-300">-<?= (int) $cy['savings_pct'] ?>%</span><?php endif; ?>
                             </span>
                             <span class="font-bold text-brand-600"><?= $this->e($money((float) $cy['monthly_eq'])) ?>/mo</span>
                         </button>

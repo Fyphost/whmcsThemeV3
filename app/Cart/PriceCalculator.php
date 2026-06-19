@@ -157,9 +157,17 @@ final class PriceCalculator
         // shown in the UI even on multi-year terms.
         $monthlyEq = round(($recurring + $configRecurring) / $months, 2);
 
-        // "Regular" anchor price, always shown struck-through. It is 1.6× our
-        // actual monthly price — a fixed multiplier rather than a variable range.
-        $anchorMonthly = round($monthlyEq * 1.6, 2);
+        // "Regular" anchor price — always based on the MONTHLY plan's price × 1.6,
+        // regardless of which term is selected. This keeps the struck-through
+        // price constant and makes longer terms show a progressively bigger
+        // discount percentage (e.g. monthly = 38% off, triennial = 75% off).
+        $monthlyPlanPrice = isset($cycles['monthly']) ? (float) $cycles['monthly']['amount'] : $recurring;
+        $anchorMonthly = round($monthlyPlanPrice * 1.6, 2);
+        // If the anchor is somehow <= actual (e.g. no monthly cycle exists and
+        // long-term is priced higher than expected), fall back to 1.6× of current.
+        if ($anchorMonthly <= $monthlyEq) {
+            $anchorMonthly = round($monthlyEq * 1.6, 2);
+        }
         $savingsTotal = round(($anchorMonthly - $monthlyEq) * $months, 2);
         $savingsPct = $anchorMonthly > 0.0 ? (int) round((1 - ($monthlyEq / $anchorMonthly)) * 100) : 0;
         $curr = $product['pricing']['currency'];
@@ -176,7 +184,7 @@ final class PriceCalculator
             'billing_cycle_whmcs'  => $this->pricing->whmcsCycleName($cycleKey),
             'billing_cycle_label'  => $cycle['label'],
             'billing_months'       => $months,
-            'available_cycles'     => $this->cycleOptions($cycles),
+            'available_cycles'     => $this->cycleOptions($cycles, $anchorMonthly),
             'recurring'            => round($recurring, 2),
             'setup'                => round($setup, 2),
             'config_recurring'     => round($configRecurring, 2),
@@ -220,18 +228,23 @@ final class PriceCalculator
      * @param array<string,mixed> $cycles
      * @return array<int,array<string,mixed>>
      */
-    private function cycleOptions(array $cycles): array
+    private function cycleOptions(array $cycles, float $anchorMonthly = 0): array
     {
         $out = [];
         foreach ($cycles as $key => $c) {
             $months = max(1, (int) ($c['months'] ?? 1));
+            $meq = round(((float) $c['amount']) / $months, 2);
+            $pct = ($anchorMonthly > 0 && $anchorMonthly > $meq)
+                ? (int) round((1 - ($meq / $anchorMonthly)) * 100)
+                : 0;
             $out[] = [
-                'key'        => $key,
-                'label'      => $c['label'],
-                'months'     => $months,
-                'amount'     => (float) $c['amount'],
-                'monthly_eq' => round(((float) $c['amount']) / $months, 2),
-                'formatted'  => $c['formatted'] ?? '',
+                'key'          => $key,
+                'label'        => $c['label'],
+                'months'       => $months,
+                'amount'       => (float) $c['amount'],
+                'monthly_eq'   => $meq,
+                'savings_pct'  => $pct,
+                'formatted'    => $c['formatted'] ?? '',
             ];
         }
         return $out;
