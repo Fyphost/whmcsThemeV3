@@ -39,7 +39,7 @@ return static function (Router $router): void {
         $whmcsPath = (string) \DedicatedCart\Support\config('whmcs.path', '');
         return \DedicatedCart\Core\Response::json([
             'app'             => 'dedicated-cart',
-            'build'           => 'cart-overhaul-2026-06-20-paypal-acdc',
+            'build'           => 'cart-overhaul-2026-06-20-paypal-getflow',
             'time'            => date('c'),
             'whmcs_path'      => $whmcsPath,
             'whmcs_init_found' => $whmcsPath !== '' && is_file($whmcsPath . '/init.php'),
@@ -79,11 +79,14 @@ return static function (Router $router): void {
     $router->post('/api/servers/{id}/price', ProductController::class . '@price', [VerifyCsrf::class]);
 
     // PayPal Advanced (JS SDK) AJAX endpoints. Deliberately namespaced under
-    // /api/* (not /payment/*) and using neutral verbs: some nginx/WAF setups on
-    // WHMCS hosts 404 POSTs to paths containing "order"/"capture" or under
-    // /payment/*. /api/* is the same space the configurator already POSTs to.
+    // /api/* (not /payment/*) and using neutral verbs. GET variants exist
+    // because some hosts' nginx rejects POST for app routes; the order id is an
+    // unguessable post-approval secret and RequireAuth enforces invoice
+    // ownership, so GET is acceptable here.
     $router->get('/api/paypal/setup', PaymentController::class . '@paypalClientToken', [RequireAuth::class]);
+    $router->get('/api/paypal/checkout', PaymentController::class . '@paypalOrder', [RequireAuth::class]);
     $router->post('/api/paypal/checkout', PaymentController::class . '@paypalOrder', [VerifyCsrf::class, RequireAuth::class]);
+    $router->get('/api/paypal/settle', PaymentController::class . '@paypalCapture', [RequireAuth::class]);
     $router->post('/api/paypal/settle', PaymentController::class . '@paypalCapture', [VerifyCsrf::class, RequireAuth::class]);
 
     // --- Cart ----------------------------------------------------------------

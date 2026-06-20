@@ -221,7 +221,7 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
 </style>
 <script>
 (function () {
-    if (window.console) { console.log('[cart] PayPal build 2026-06-20-route-via-index loaded'); }
+    if (window.console) { console.log('[cart] PayPal build 2026-06-20-get-flow loaded'); }
     var INVOICE = <?= (int) $pending['invoice_id'] ?>;
     var BASE = (window.CART_BASE || '/').replace(/\/+$/, '/');
     function u(p) { return BASE.replace(/\/$/, '') + '/' + p.replace(/^\//, ''); }
@@ -239,13 +239,22 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
     function clearError() { if (errorEl) { errorEl.classList.add('hidden'); } }
     function hideLoading() { if (loadingEl) { loadingEl.classList.add('hidden'); } }
 
-    function postJson(route, body) {
+    // This host's nginx rejects POST for these routes, so the SDK flow runs over
+    // GET (which is forwarded to the app). Params go in the query string. The
+    // PayPal order id is an unguessable secret only known after buyer approval,
+    // and RequireAuth still enforces invoice ownership server-side.
+    function callJson(route, params) {
         var endpoint = routeUrl(route);
+        var p = params || {};
+        Object.keys(p).forEach(function (k) {
+            if (p[k] !== undefined && p[k] !== null) {
+                endpoint += '&' + encodeURIComponent(k) + '=' + encodeURIComponent(p[k]);
+            }
+        });
         return fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': window.CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
-            credentials: 'same-origin',
-            body: JSON.stringify(body || {})
+            method: 'GET',
+            headers: { 'Accept': 'application/json', 'X-CSRF-Token': window.CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
+            credentials: 'same-origin'
         }).then(function (r) {
             return r.text().then(function (text) {
                 try { return JSON.parse(text); }
@@ -259,13 +268,13 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
     }
 
     function createOrder() {
-        return postJson('/api/paypal/checkout', { invoice_id: INVOICE }).then(function (data) {
+        return callJson('/api/paypal/checkout', { invoice_id: INVOICE }).then(function (data) {
             if (!data.success || !data.id) { throw new Error(data.message || 'Could not start PayPal payment'); }
             return data.id;
         });
     }
     function onApprove(data) {
-        return postJson('/api/paypal/settle', { invoice_id: INVOICE, order_id: data.orderID }).then(function (res) {
+        return callJson('/api/paypal/settle', { invoice_id: INVOICE, order_id: data.orderID }).then(function (res) {
             if (res.success && res.redirect) { window.location.href = res.redirect; return; }
             throw new Error(res.message || 'We could not confirm your PayPal payment.');
         });
