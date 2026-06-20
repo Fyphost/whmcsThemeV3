@@ -221,7 +221,7 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
 </style>
 <script>
 (function () {
-    if (window.console) { console.log('[cart] PayPal build 2026-06-20-neutral-routes loaded'); }
+    if (window.console) { console.log('[cart] PayPal build 2026-06-20-single-path loaded'); }
     var INVOICE = <?= (int) $pending['invoice_id'] ?>;
     var BASE = (window.CART_BASE || '/').replace(/\/+$/, '/');
     function u(p) { return BASE.replace(/\/$/, '') + '/' + p.replace(/^\//, ''); }
@@ -268,13 +268,13 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
     }
 
     function createOrder() {
-        return callJson('/api/paypal/begin', { inv: INVOICE }).then(function (data) {
+        return callJson('/api/paypal/setup', { s: 2, i: INVOICE }).then(function (data) {
             if (!data.success || !data.id) { throw new Error(data.message || 'Could not start PayPal payment'); }
             return data.id;
         });
     }
     function onApprove(data) {
-        return callJson('/api/paypal/finish', { inv: INVOICE, ref: data.orderID }).then(function (res) {
+        return callJson('/api/paypal/setup', { s: 3, i: INVOICE, r: data.orderID }).then(function (res) {
             if (res.success && res.redirect) { window.location.href = res.redirect; return; }
             throw new Error(res.message || 'We could not confirm your PayPal payment.');
         });

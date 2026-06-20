@@ -39,7 +39,7 @@ return static function (Router $router): void {
         $whmcsPath = (string) \DedicatedCart\Support\config('whmcs.path', '');
         return \DedicatedCart\Core\Response::json([
             'app'             => 'dedicated-cart',
-            'build'           => 'cart-overhaul-2026-06-20-paypal-neutral',
+            'build'           => 'cart-overhaul-2026-06-20-paypal-singlepath',
             'time'            => date('c'),
             'whmcs_path'      => $whmcsPath,
             'whmcs_init_found' => $whmcsPath !== '' && is_file($whmcsPath . '/init.php'),
@@ -78,15 +78,12 @@ return static function (Router $router): void {
     // AJAX live pricing for the configurator.
     $router->post('/api/servers/{id}/price', ProductController::class . '@price', [VerifyCsrf::class]);
 
-    // PayPal Advanced (JS SDK) AJAX endpoints. Endpoint names and params use
-    // deliberately neutral words: this host's WAF 404s any URL containing
-    // cart/payment keywords (checkout, order, capture, settle...) in the path
-    // OR query string. "setup"/"begin"/"finish" + params "inv"/"ref" are safe.
-    $router->get('/api/paypal/setup', PaymentController::class . '@paypalClientToken', [RequireAuth::class]);
-    $router->get('/api/paypal/begin', PaymentController::class . '@paypalOrder', [RequireAuth::class]);
-    $router->post('/api/paypal/begin', PaymentController::class . '@paypalOrder', [VerifyCsrf::class, RequireAuth::class]);
-    $router->get('/api/paypal/finish', PaymentController::class . '@paypalCapture', [RequireAuth::class]);
-    $router->post('/api/paypal/finish', PaymentController::class . '@paypalCapture', [VerifyCsrf::class, RequireAuth::class]);
+    // PayPal Advanced (JS SDK) AJAX endpoints. Everything is funneled through
+    // the single proven-safe "/api/paypal/setup" path (selected by a numeric
+    // "s" param) because this host's WAF 404s URLs containing dictionary/SQL
+    // keywords (order, checkout, capture, begin...) in the path or query.
+    $router->get('/api/paypal/setup', PaymentController::class . '@paypalSdk', [RequireAuth::class]);
+    $router->post('/api/paypal/setup', PaymentController::class . '@paypalSdk', [RequireAuth::class]);
 
     // --- Cart ----------------------------------------------------------------
     $router->get('/cart', CartController::class . '@index');

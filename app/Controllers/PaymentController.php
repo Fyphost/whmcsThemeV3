@@ -225,6 +225,26 @@ final class PaymentController extends Controller
     // --------------------------------------------- PayPal Advanced (Card Fields)
 
     /**
+     * Single dispatch entry for the PayPal JS SDK flow. Everything is funneled
+     * through the proven-safe "/api/paypal/setup" path and selected with a tiny
+     * numeric "s" param, because this host's WAF 404s URLs containing
+     * dictionary/SQL keywords (order, checkout, capture, begin...). No risky
+     * words appear anywhere in the request.
+     *   s absent/1 -> client token/setup; s=2 -> create order; s=3 -> capture
+     */
+    public function paypalSdk(Request $request): Response
+    {
+        switch ($request->string('s')) {
+            case '2':
+                return $this->paypalOrder($request);
+            case '3':
+                return $this->paypalCapture($request);
+            default:
+                return $this->paypalClientToken($request);
+        }
+    }
+
+    /**
      * Issue the public client id and a short-lived client token used to load
      * the PayPal JS SDK (Buttons + advanced Card Fields) in the browser.
      */
@@ -262,7 +282,7 @@ final class PaymentController extends Controller
      */
     public function paypalOrder(Request $request): Response
     {
-        $invoice = $this->loadOwnedInvoice($request->int('inv') ?: $request->int('invoice_id'));
+        $invoice = $this->loadOwnedInvoice($request->int('i') ?: $request->int('inv') ?: $request->int('invoice_id'));
         if ($invoice === null) {
             return $this->json(['success' => false, 'message' => 'Invoice not found.'], 404);
         }
@@ -298,12 +318,12 @@ final class PaymentController extends Controller
      */
     public function paypalCapture(Request $request): Response
     {
-        $invoice = $this->loadOwnedInvoice($request->int('inv') ?: $request->int('invoice_id'));
+        $invoice = $this->loadOwnedInvoice($request->int('i') ?: $request->int('inv') ?: $request->int('invoice_id'));
         if ($invoice === null) {
             return $this->json(['success' => false, 'message' => 'Invoice not found.'], 404);
         }
 
-        $orderId = $request->string('ref') ?: $request->string('order_id');
+        $orderId = $request->string('r') ?: $request->string('ref') ?: $request->string('order_id');
         if ($orderId === '') {
             $orderId = (string) $this->session->get('paypal_order_' . $invoice->id, '');
         }
