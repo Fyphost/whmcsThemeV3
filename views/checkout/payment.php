@@ -29,39 +29,60 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
         <div class="mt-6 space-y-4">
             <?php if (!empty($gateways['razorpay'])): ?>
                 <div class="rounded-2xl border border-slate-200 p-5 dark:border-slate-700">
-                    <div class="flex items-center justify-between">
-                        <div class="font-semibold">Pay with UPI, Cards, Net Banking &amp; Wallets</div>
-                        <span class="text-xs text-slate-400">Secured by Razorpay</span>
-                    </div>
-                    <div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <div class="font-semibold">Pay with UPI, Cards, Net Banking &amp; Wallets</div>
+
+                    <div class="mt-4 space-y-2.5">
                         <!-- UPI -->
-                        <button type="button" data-rzp-method="upi" class="rzp-tile group flex flex-col items-center gap-2 rounded-xl border border-slate-200 bg-white p-4 text-center transition hover:border-brand-500 hover:shadow-md dark:border-slate-700 dark:bg-slate-800">
-                            <span class="flex h-9 items-center text-xl font-extrabold tracking-tight"><span class="text-[#ff7300]">UP</span><span class="text-[#0c8a3e]">I</span></span>
-                            <span class="text-sm font-semibold">UPI</span>
-                            <span class="text-[11px] text-slate-400">GPay · PhonePe · Paytm</span>
-                        </button>
-                        <!-- Net Banking -->
-                        <button type="button" data-rzp-method="netbanking" class="rzp-tile group flex flex-col items-center gap-2 rounded-xl border border-slate-200 bg-white p-4 text-center transition hover:border-brand-500 hover:shadow-md dark:border-slate-700 dark:bg-slate-800">
-                            <svg class="h-9 w-9 text-[#1f66f1]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10l9-6 9 6M4 10h16v9H4z"/><path d="M8 14v3M12 14v3M16 14v3"/></svg>
-                            <span class="text-sm font-semibold">Net Banking</span>
-                            <span class="text-[11px] text-slate-400">All major banks</span>
-                        </button>
-                        <!-- Cards -->
-                        <button type="button" data-rzp-method="card" class="rzp-tile group flex flex-col items-center gap-2 rounded-xl border border-slate-200 bg-white p-4 text-center transition hover:border-brand-500 hover:shadow-md dark:border-slate-700 dark:bg-slate-800">
-                            <span class="flex h-9 items-center gap-1.5">
-                                <span class="text-base font-extrabold italic tracking-tight text-[#1a1f71]">VISA</span>
-                                <svg class="h-6 w-auto" viewBox="0 0 40 24" aria-label="Mastercard"><circle cx="16" cy="12" r="9" fill="#eb001b"/><circle cx="25" cy="12" r="9" fill="#f79e1b" fill-opacity="0.9"/></svg>
+                        <button type="button" data-rzp-method="upi" class="rzp-row flex w-full items-center gap-4 rounded-xl border border-slate-200 bg-white px-4 py-3.5 text-left transition hover:border-brand-400 hover:shadow-sm dark:border-slate-700 dark:bg-slate-800">
+                            <span class="flex h-8 w-16 flex-none items-center">
+                                <svg viewBox="0 0 80 32" class="h-6 w-auto"><path d="M4 3h11L9 29H-2z" fill="#FF7300"/><path d="M13 3h11L18 29H7z" fill="#0C8A3E"/><text x="30" y="23" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="19" fill="#0F3CC9">UPI</text></svg>
                             </span>
-                            <span class="text-sm font-semibold">Cards</span>
-                            <span class="text-[11px] text-slate-400">Visa · MC · RuPay</span>
+                            <span class="min-w-0 flex-1">
+                                <span class="block text-sm font-semibold">UPI</span>
+                                <span class="block text-[11px] text-slate-400">GPay, PhonePe, Paytm &amp; more</span>
+                            </span>
+                            <svg class="h-5 w-5 flex-none text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
                         </button>
+
+                        <!-- Cards -->
+                        <button type="button" data-rzp-method="card" class="rzp-row flex w-full items-center gap-4 rounded-xl border border-slate-200 bg-white px-4 py-3.5 text-left transition hover:border-brand-400 hover:shadow-sm dark:border-slate-700 dark:bg-slate-800">
+                            <span class="flex h-8 w-16 flex-none items-center gap-1.5">
+                                <span class="text-sm font-extrabold italic leading-none tracking-tight text-[#1A1F71]">VISA</span>
+                                <svg viewBox="0 0 36 24" class="h-5 w-auto" aria-label="Mastercard"><circle cx="15" cy="12" r="8" fill="#EB001B"/><circle cx="23" cy="12" r="8" fill="#F79E1B"/><path d="M19 6.5a8 8 0 000 11 8 8 0 000-11z" fill="#FF5F00"/></svg>
+                            </span>
+                            <span class="min-w-0 flex-1">
+                                <span class="block text-sm font-semibold">Cards</span>
+                                <span class="block text-[11px] text-slate-400">Visa, Mastercard, RuPay · Credit &amp; Debit</span>
+                            </span>
+                            <svg class="h-5 w-5 flex-none text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
+                        </button>
+
+                        <!-- Net Banking -->
+                        <button type="button" data-rzp-method="netbanking" class="rzp-row flex w-full items-center gap-4 rounded-xl border border-slate-200 bg-white px-4 py-3.5 text-left transition hover:border-brand-400 hover:shadow-sm dark:border-slate-700 dark:bg-slate-800">
+                            <span class="flex h-8 w-16 flex-none items-center justify-center">
+                                <svg class="h-7 w-7 text-[#1f66f1]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 10l9-6 9 6M4 10h16v9H4z"/><path d="M8 14v3M12 14v3M16 14v3"/></svg>
+                            </span>
+                            <span class="min-w-0 flex-1">
+                                <span class="block text-sm font-semibold">Net Banking</span>
+                                <span class="block text-[11px] text-slate-400">All major banks</span>
+                            </span>
+                            <svg class="h-5 w-5 flex-none text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
+                        </button>
+
                         <!-- Wallets -->
-                        <button type="button" data-rzp-method="wallet" class="rzp-tile group flex flex-col items-center gap-2 rounded-xl border border-slate-200 bg-white p-4 text-center transition hover:border-brand-500 hover:shadow-md dark:border-slate-700 dark:bg-slate-800">
-                            <svg class="h-9 w-9 text-[#1f66f1]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 012-2h12a2 2 0 012 2v2h-4a3 3 0 000 6h4v2a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M21 9v6h-4a3 3 0 010-6z"/></svg>
-                            <span class="text-sm font-semibold">Wallets</span>
-                            <span class="text-[11px] text-slate-400">Paytm · Mobikwik</span>
+                        <button type="button" data-rzp-method="wallet" class="rzp-row flex w-full items-center gap-4 rounded-xl border border-slate-200 bg-white px-4 py-3.5 text-left transition hover:border-brand-400 hover:shadow-sm dark:border-slate-700 dark:bg-slate-800">
+                            <span class="flex h-8 w-16 flex-none items-center gap-1">
+                                <svg viewBox="0 0 24 24" class="h-5 w-5" aria-label="PhonePe"><rect width="24" height="24" rx="5" fill="#5F259F"/><text x="12" y="16" text-anchor="middle" font-family="Arial" font-size="10" font-weight="700" fill="#fff">Pe</text></svg>
+                                <span class="text-[11px] font-extrabold leading-none"><span class="text-[#00BAF2]">pay</span><span class="text-[#012B72]">tm</span></span>
+                            </span>
+                            <span class="min-w-0 flex-1">
+                                <span class="block text-sm font-semibold">Wallets</span>
+                                <span class="block text-[11px] text-slate-400">Paytm, PhonePe, Mobikwik &amp; more</span>
+                            </span>
+                            <svg class="h-5 w-5 flex-none text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
                         </button>
                     </div>
+
                     <button id="pay-razorpay" data-rzp-method="" class="mt-4 w-full rounded-lg bg-brand-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700">
                         Pay <?= $this->e($totalFmt) ?>
                     </button>
@@ -69,23 +90,25 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
             <?php endif; ?>
 
             <?php if (!empty($gateways['paypal'])): ?>
-                <div class="rounded-xl border border-slate-200 p-5 dark:border-slate-700">
-                    <div class="flex items-center justify-between">
-                        <div class="flex items-center gap-3">
-                            <span class="grid h-10 w-10 place-items-center rounded-lg bg-[#003087] text-white text-xs font-bold">PP</span>
-                            <div>
-                                <div class="font-semibold">PayPal</div>
-                                <div class="text-xs text-slate-400">PayPal balance · Cards · Subscriptions</div>
-                            </div>
-                        </div>
-                        <a href="<?= $this->e(url('payment/paypal/create?invoice=' . (int) $pending['invoice_id'])) ?>" class="rounded-lg bg-[#003087] px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90">Pay with PayPal</a>
-                    </div>
+                <div class="rounded-2xl border border-slate-200 p-5 dark:border-slate-700">
+                    <div class="font-semibold">Pay with PayPal</div>
+                    <a href="<?= $this->e(url('payment/paypal/create?invoice=' . (int) $pending['invoice_id'])) ?>"
+                       class="mt-4 flex w-full items-center gap-4 rounded-xl border border-slate-200 bg-white px-4 py-3.5 text-left transition hover:border-[#0070ba] hover:shadow-sm dark:border-slate-700 dark:bg-slate-800">
+                        <span class="flex h-8 w-16 flex-none items-center">
+                            <span class="text-lg font-extrabold italic leading-none tracking-tight"><span class="text-[#003087]">Pay</span><span class="text-[#009CDE]">Pal</span></span>
+                        </span>
+                        <span class="min-w-0 flex-1">
+                            <span class="block text-sm font-semibold">PayPal</span>
+                            <span class="block text-[11px] text-slate-400">Pay securely with your PayPal account</span>
+                        </span>
+                        <svg class="h-5 w-5 flex-none text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
+                    </a>
                 </div>
             <?php endif; ?>
 
             <?php if (empty($gateways['razorpay']) && empty($gateways['paypal'])): ?>
                 <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-800/50 dark:bg-amber-900/20 dark:text-amber-200">
-                    No payment gateway is configured. Add Razorpay or PayPal credentials to your .env file.
+                    No payment gateway is available for this currency. Please contact support.
                 </div>
             <?php endif; ?>
         </div>

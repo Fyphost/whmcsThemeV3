@@ -265,14 +265,22 @@ final class CheckoutController extends Controller
 
         ActivityLog::record('checkout_step', ['step' => 'payment'], $this->auth->id(), session_id(), $request->ip());
 
+        // Route gateways by currency:
+        //   INR        -> Razorpay only (Razorpay settles in INR)
+        //   USD/others -> PayPal only (PayPal does not support INR)
+        // Prevents sending a USD amount to the INR gateway (and vice versa).
+        $code          = strtoupper((string) ($pending['currency']['code'] ?? ''));
+        $razorpayReady = (bool) config('payments.razorpay.key_id');
+        $paypalReady   = (bool) config('payments.paypal.client_id');
+
         return $this->render('checkout.payment', [
             'title'   => 'Checkout · Payment',
             'step'    => 4,
             'pending' => $pending,
             'client'  => $this->auth->client(),
             'gateways' => [
-                'razorpay' => (bool) config('payments.razorpay.key_id'),
-                'paypal'   => (bool) config('payments.paypal.client_id') && $this->isPaypalCurrencySupported($pending),
+                'razorpay' => $razorpayReady && $code === 'INR',
+                'paypal'   => $paypalReady && $this->isPaypalCurrencySupported($pending),
             ],
         ]);
     }

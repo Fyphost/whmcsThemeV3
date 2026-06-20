@@ -63,7 +63,7 @@ final class PriceCalculator
         $discount = 0.0;
         $promoMessage = null;
         if ($promoInput && !empty($promoInput['code'])) {
-            $result = $this->promotions->validate((string) $promoInput['code'], $productIds, $itemsTotal);
+            $result = $this->promotions->validate((string) $promoInput['code'], $productIds, $itemsTotal, $currencyId);
             if ($result['valid']) {
                 $discount = (float) $result['discount'];
                 $promo = [
