@@ -231,12 +231,14 @@ final class CheckoutController extends Controller
 
         // Persist the pending order/invoice for the payment step.
         $this->session->set('pending_order', [
-            'order_id'   => $result['order_id'],
-            'invoice_id' => $result['invoice_id'],
-            'order_num'  => $result['order_num'],
-            'total'      => $result['total'],
-            'currency'   => $summary['currency'],
-            'gateway'    => $gateway,
+            'order_id'          => $result['order_id'],
+            'invoice_id'        => $result['invoice_id'],
+            'order_num'         => $result['order_num'],
+            'total'             => $result['total'],
+            'currency'          => $summary['currency'],
+            'gateway'           => $gateway,
+            'savings'           => $summary['savings_total'] ?? 0,
+            'formatted_savings' => $summary['formatted']['savings'] ?? '',
         ]);
 
         $this->cart->markConverted($result['order_id']);
@@ -270,7 +272,7 @@ final class CheckoutController extends Controller
             'client'  => $this->auth->client(),
             'gateways' => [
                 'razorpay' => (bool) config('payments.razorpay.key_id'),
-                'paypal'   => (bool) config('payments.paypal.client_id'),
+                'paypal'   => (bool) config('payments.paypal.client_id') && $this->isPaypalCurrencySupported($pending),
             ],
         ]);
     }
@@ -291,5 +293,20 @@ final class CheckoutController extends Controller
             'order'    => $completed,
             'paid'     => (bool) ($completed['paid'] ?? false),
         ]);
+    }
+
+    /**
+     * PayPal does not support all currencies (notably INR is unsupported).
+     * Only show the PayPal button when the order currency is in the supported set.
+     */
+    private function isPaypalCurrencySupported(array $pending): bool
+    {
+        $code = strtoupper((string) ($pending['currency']['code'] ?? ''));
+        $supported = [
+            'USD', 'EUR', 'GBP', 'AUD', 'CAD', 'JPY', 'CHF', 'HKD', 'SGD',
+            'SEK', 'DKK', 'NOK', 'NZD', 'PLN', 'BRL', 'MXN', 'PHP', 'TWD',
+            'THB', 'CZK', 'HUF', 'ILS', 'MYR', 'RUB',
+        ];
+        return in_array($code, $supported, true);
     }
 }

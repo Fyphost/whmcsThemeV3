@@ -42,6 +42,7 @@ final class PriceCalculator
         $productIds = [];
         $itemsTotal = 0.0;
         $recurringTotal = 0.0;
+        $savingsItems = 0.0;
 
         foreach ($items as $item) {
             $line = $this->priceItem($item, $currencyId);
@@ -52,6 +53,7 @@ final class PriceCalculator
             $productIds[] = $line['product_id'];
             $itemsTotal += (float) $line['first_payment'];
             $recurringTotal += (float) $line['recurring'] + (float) $line['config_recurring'];
+            $savingsItems += (float) ($line['savings_total'] ?? 0);
         }
 
         $itemsTotal = round($itemsTotal, 2);
@@ -84,6 +86,10 @@ final class PriceCalculator
 
         $total = round($subtotal + (float) $tax['total'], 2);
 
+        // Total savings shown to the customer = anchor-vs-actual savings on every
+        // line + any promo discount.
+        $savingsTotal = round($savingsItems + $discount, 2);
+
         return [
             'items'          => $lineItems,
             'currency'       => $currency,
@@ -102,12 +108,14 @@ final class PriceCalculator
             'tax2_name'      => $tax['name2'],
             'tax_total'      => $tax['total'],
             'total'          => $total,
+            'savings_total'  => $savingsTotal,
             'formatted'      => [
                 'items_total' => $this->pricing->format($itemsTotal, $currency),
                 'discount'    => $this->pricing->format($discount, $currency),
                 'subtotal'    => $this->pricing->format($subtotal, $currency),
                 'tax'         => $this->pricing->format((float) $tax['total'], $currency),
                 'total'       => $this->pricing->format($total, $currency),
+                'savings'     => $this->pricing->format($savingsTotal, $currency),
             ],
         ];
     }
@@ -149,6 +157,21 @@ final class PriceCalculator
         // shown in the UI even on multi-year terms.
         $monthlyEq = round(($recurring + $configRecurring) / $months, 2);
 
+        // "Regular" anchor price — always based on the MONTHLY plan's price × 1.6,
+        // regardless of which term is selected. This keeps the struck-through
+        // price constant and makes longer terms show a progressively bigger
+        // discount percentage (e.g. monthly = 38% off, triennial = 75% off).
+        $monthlyPlanPrice = isset($cycles['monthly']) ? (float) $cycles['monthly']['amount'] : $recurring;
+        $anchorMonthly = round($monthlyPlanPrice * 1.6, 2);
+        // If the anchor is somehow <= actual (e.g. no monthly cycle exists and
+        // long-term is priced higher than expected), fall back to 1.6× of current.
+        if ($anchorMonthly <= $monthlyEq) {
+            $anchorMonthly = round($monthlyEq * 1.6, 2);
+        }
+        $savingsTotal = round(($anchorMonthly - $monthlyEq) * $months, 2);
+        $savingsPct = $anchorMonthly > 0.0 ? (int) round((1 - ($monthlyEq / $anchorMonthly)) * 100) : 0;
+        $curr = $product['pricing']['currency'];
+
         return [
             'line_id'              => $item->lineId,
             'product_id'           => $item->productId,
@@ -161,7 +184,7 @@ final class PriceCalculator
             'billing_cycle_whmcs'  => $this->pricing->whmcsCycleName($cycleKey),
             'billing_cycle_label'  => $cycle['label'],
             'billing_months'       => $months,
-            'available_cycles'     => $this->cycleOptions($cycles),
+            'available_cycles'     => $this->cycleOptions($cycles, $anchorMonthly),
             'recurring'            => round($recurring, 2),
             'setup'                => round($setup, 2),
             'config_recurring'     => round($configRecurring, 2),
@@ -169,10 +192,16 @@ final class PriceCalculator
             'config_options'       => $configLines,
             'first_payment'        => $firstPayment,
             'monthly_eq'           => $monthlyEq,
+            'monthly_anchor'       => $anchorMonthly,
+            'savings_total'        => $savingsTotal,
+            'savings_percent'      => $savingsPct,
             'taxed'                => 1,
-            'formatted_recurring'  => $this->pricing->format($recurring + $configRecurring, $product['pricing']['currency']),
-            'formatted_monthly'    => $this->pricing->format($monthlyEq, $product['pricing']['currency']),
-            'formatted_first'      => $this->pricing->format($firstPayment, $product['pricing']['currency']),
+            'formatted_recurring'  => $this->pricing->format($recurring + $configRecurring, $curr),
+            'formatted_monthly'    => $this->pricing->format($monthlyEq, $curr),
+            'formatted_monthly_anchor' => $this->pricing->format($anchorMonthly, $curr),
+            'formatted_savings'    => $savingsTotal > 0 ? $this->pricing->format($savingsTotal, $curr) : '',
+            'formatted_first'      => $this->pricing->format($firstPayment, $curr),
+            'formatted_anchor_first' => $this->pricing->format(round($anchorMonthly * $months, 2), $curr),
         ];
     }
 
@@ -199,18 +228,23 @@ final class PriceCalculator
      * @param array<string,mixed> $cycles
      * @return array<int,array<string,mixed>>
      */
-    private function cycleOptions(array $cycles): array
+    private function cycleOptions(array $cycles, float $anchorMonthly = 0): array
     {
         $out = [];
         foreach ($cycles as $key => $c) {
             $months = max(1, (int) ($c['months'] ?? 1));
+            $meq = round(((float) $c['amount']) / $months, 2);
+            $pct = ($anchorMonthly > 0 && $anchorMonthly > $meq)
+                ? (int) round((1 - ($meq / $anchorMonthly)) * 100)
+                : 0;
             $out[] = [
-                'key'        => $key,
-                'label'      => $c['label'],
-                'months'     => $months,
-                'amount'     => (float) $c['amount'],
-                'monthly_eq' => round(((float) $c['amount']) / $months, 2),
-                'formatted'  => $c['formatted'] ?? '',
+                'key'          => $key,
+                'label'        => $c['label'],
+                'months'       => $months,
+                'amount'       => (float) $c['amount'],
+                'monthly_eq'   => $meq,
+                'savings_pct'  => $pct,
+                'formatted'    => $c['formatted'] ?? '',
             ];
         }
         return $out;

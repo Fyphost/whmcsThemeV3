@@ -43,7 +43,7 @@ $cur = $summary['currency'] ?? ['prefix' => ''];
 
             <!-- Items -->
             <div class="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-                <h3 class="text-lg font-bold">Your servers</h3>
+                <h3 class="text-lg font-bold">Your Plan</h3>
                 <ul class="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
                     <?php foreach ($items as $item): ?>
                         <li class="py-4">

@@ -9,7 +9,7 @@ $cur = $summary['currency'] ?? ['prefix' => ''];
 ?>
 <aside class="lg:sticky lg:top-20 lg:self-start">
     <div class="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-        <h2 class="text-lg font-bold">Order summary</h2>
+        <h2 class="text-lg font-bold">Your Plan</h2>
         <ul class="mt-4 space-y-3">
             <?php foreach ($items as $item): ?>
                 <li class="flex justify-between gap-3 text-sm">
@@ -32,6 +32,12 @@ $cur = $summary['currency'] ?? ['prefix' => ''];
             <div class="flex justify-between border-t border-slate-200 pt-2 text-base font-extrabold dark:border-slate-700">
                 <dt>Total due today</dt><dd class="text-brand-600"><?= $this->e($f['total'] ?? '') ?></dd>
             </div>
+            <?php if (($summary['savings_total'] ?? 0) > 0): ?>
+                <div class="mt-2 flex items-center justify-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M5 13l4 4L19 7"/></svg>
+                    You saved <?= $this->e($f['savings'] ?? '') ?> on this order
+                </div>
+            <?php endif; ?>
         </dl>
     </div>
 </aside>

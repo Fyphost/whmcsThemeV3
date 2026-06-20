@@ -36,29 +36,28 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
                     <div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                         <!-- UPI -->
                         <button type="button" data-rzp-method="upi" class="rzp-tile group flex flex-col items-center gap-2 rounded-xl border border-slate-200 bg-white p-4 text-center transition hover:border-brand-500 hover:shadow-md dark:border-slate-700 dark:bg-slate-800">
-                            <span class="grid h-9 w-14 place-items-center rounded-md bg-slate-900 text-[11px] font-extrabold tracking-wide text-white">UPI</span>
+                            <span class="flex h-9 items-center text-xl font-extrabold tracking-tight"><span class="text-[#ff7300]">UP</span><span class="text-[#0c8a3e]">I</span></span>
                             <span class="text-sm font-semibold">UPI</span>
                             <span class="text-[11px] text-slate-400">GPay · PhonePe · Paytm</span>
                         </button>
                         <!-- Net Banking -->
                         <button type="button" data-rzp-method="netbanking" class="rzp-tile group flex flex-col items-center gap-2 rounded-xl border border-slate-200 bg-white p-4 text-center transition hover:border-brand-500 hover:shadow-md dark:border-slate-700 dark:bg-slate-800">
-                            <svg class="h-9 w-9 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path d="M3 10l9-6 9 6M4 10h16v9H4z"/><path d="M8 14v3M12 14v3M16 14v3"/></svg>
+                            <svg class="h-9 w-9 text-[#1f66f1]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10l9-6 9 6M4 10h16v9H4z"/><path d="M8 14v3M12 14v3M16 14v3"/></svg>
                             <span class="text-sm font-semibold">Net Banking</span>
                             <span class="text-[11px] text-slate-400">All major banks</span>
                         </button>
                         <!-- Cards -->
                         <button type="button" data-rzp-method="card" class="rzp-tile group flex flex-col items-center gap-2 rounded-xl border border-slate-200 bg-white p-4 text-center transition hover:border-brand-500 hover:shadow-md dark:border-slate-700 dark:bg-slate-800">
-                            <span class="flex items-center gap-1">
-                                <span class="rounded bg-[#1a1f71] px-1.5 py-0.5 text-[9px] font-bold italic text-white">VISA</span>
-                                <span class="rounded bg-[#eb001b] px-1.5 py-0.5 text-[9px] font-bold text-white">MC</span>
-                                <span class="rounded bg-[#0d7a3e] px-1.5 py-0.5 text-[9px] font-bold text-white">RuPay</span>
+                            <span class="flex h-9 items-center gap-1.5">
+                                <span class="text-base font-extrabold italic tracking-tight text-[#1a1f71]">VISA</span>
+                                <svg class="h-6 w-auto" viewBox="0 0 40 24" aria-label="Mastercard"><circle cx="16" cy="12" r="9" fill="#eb001b"/><circle cx="25" cy="12" r="9" fill="#f79e1b" fill-opacity="0.9"/></svg>
                             </span>
                             <span class="text-sm font-semibold">Cards</span>
-                            <span class="text-[11px] text-slate-400">Credit &amp; Debit</span>
+                            <span class="text-[11px] text-slate-400">Visa · MC · RuPay</span>
                         </button>
                         <!-- Wallets -->
                         <button type="button" data-rzp-method="wallet" class="rzp-tile group flex flex-col items-center gap-2 rounded-xl border border-slate-200 bg-white p-4 text-center transition hover:border-brand-500 hover:shadow-md dark:border-slate-700 dark:bg-slate-800">
-                            <svg class="h-9 w-9 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 012-2h12a2 2 0 012 2v2h-4a3 3 0 000 6h4v2a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M21 9v6h-4a3 3 0 010-6z"/></svg>
+                            <svg class="h-9 w-9 text-[#1f66f1]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 012-2h12a2 2 0 012 2v2h-4a3 3 0 000 6h4v2a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M21 9v6h-4a3 3 0 010-6z"/></svg>
                             <span class="text-sm font-semibold">Wallets</span>
                             <span class="text-[11px] text-slate-400">Paytm · Mobikwik</span>
                         </button>

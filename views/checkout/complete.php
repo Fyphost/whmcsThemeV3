@@ -5,6 +5,7 @@
  * @var bool $paid
  */
 use function DedicatedCart\Support\url;
+use function DedicatedCart\Support\config;
 $this->layout('layouts.app', ['title' => 'Order complete']);
 $cur = $order['currency'] ?? ['prefix' => ''];
 $totalFmt = ($cur['prefix'] ?? '') . number_format((float) ($order['total'] ?? 0), 2) . ($cur['suffix'] ?? '');
@@ -26,6 +27,13 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) ($order['total'] ?? 0
             : 'Your order has been placed. Complete payment to start provisioning.' ?>
     </p>
 
+    <?php if (!empty($order['formatted_savings']) && (float) ($order['savings'] ?? 0) > 0): ?>
+        <div class="mx-auto mt-5 inline-flex items-center gap-2 rounded-full bg-emerald-50 px-4 py-2 text-sm font-bold text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300">
+            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M5 13l4 4L19 7"/></svg>
+            You saved <?= $this->e((string) $order['formatted_savings']) ?> on this order
+        </div>
+    <?php endif; ?>
+
     <div class="mt-8 rounded-2xl border border-slate-200 bg-white p-6 text-left dark:border-slate-800 dark:bg-slate-900">
         <dl class="space-y-2 text-sm">
             <div class="flex justify-between"><dt class="text-slate-500">Order number</dt><dd class="font-semibold">#<?= $this->e((string) ($order['order_num'] ?? '')) ?></dd></div>
@@ -40,7 +48,7 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) ($order['total'] ?? 0
         <?php if (!$paid): ?>
             <a href="<?= $this->e(url('checkout/payment')) ?>" class="rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold dark:border-slate-700">Complete payment</a>
         <?php endif; ?>
-        <a href="<?= $this->e(url('servers')) ?>" class="rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold dark:border-slate-700">Order more</a>
+        <a href="<?= $this->e((string) config('catalog.url', url('/'))) ?>" class="rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold dark:border-slate-700">Order more</a>
     </div>
 </div>
 <?php $this->endSection(); ?>
