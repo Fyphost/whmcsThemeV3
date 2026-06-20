@@ -221,7 +221,7 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
 </style>
 <script>
 (function () {
-    if (window.console) { console.log('[cart] PayPal build 2026-06-20-single-path loaded'); }
+    if (window.console) { console.log('[cart] PayPal build 2026-06-20-noreferrer loaded'); }
     var INVOICE = <?= (int) $pending['invoice_id'] ?>;
     var BASE = (window.CART_BASE || '/').replace(/\/+$/, '/');
     function u(p) { return BASE.replace(/\/$/, '') + '/' + p.replace(/^\//, ''); }
@@ -253,8 +253,9 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
         });
         return fetch(endpoint, {
             method: 'GET',
-            headers: { 'Accept': 'application/json', 'X-CSRF-Token': window.CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
-            credentials: 'same-origin'
+            headers: { 'Accept': 'application/json' },
+            credentials: 'same-origin',
+            referrerPolicy: 'no-referrer'
         }).then(function (r) {
             return r.text().then(function (text) {
                 try { return JSON.parse(text); }
@@ -282,7 +283,7 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
 
     // 1) Fetch the public client-id + a fresh client token, then load the SDK.
     var tokenUrl = routeUrl('/api/paypal/setup');
-    fetch(tokenUrl, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
+    fetch(tokenUrl, { method: 'GET', headers: { 'Accept': 'application/json' }, credentials: 'same-origin', referrerPolicy: 'no-referrer' })
         .then(function (r) {
             return r.text().then(function (text) {
                 try { return JSON.parse(text); }
