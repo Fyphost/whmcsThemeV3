@@ -19,6 +19,7 @@ use DedicatedCart\WHMCS\PricingService;
 use Throwable;
 use WHMCS\Database\Capsule;
 
+use function DedicatedCart\Support\config;
 use function DedicatedCart\Support\logger;
 use function DedicatedCart\Support\url;
 
@@ -184,7 +185,7 @@ final class PaymentController extends Controller
             );
         } catch (Throwable $e) {
             logger('PayPal create failed', ['error' => $e->getMessage()], 'error');
-            $this->withError('Could not start PayPal payment. Please try again.');
+            $this->withError('Could not start PayPal payment. Please try again.' . $this->debugDetail($e));
             return $this->redirect('checkout/payment');
         }
 
@@ -205,17 +206,138 @@ final class PaymentController extends Controller
             $orderId = (string) $this->session->get('paypal_order_' . $invoice->id, '');
         }
 
+        $result = $this->capturePaypalOrder($invoice, $orderId, $request);
+        if (!$result['success']) {
+            $this->withError($result['message']);
+            return $this->redirect('checkout/payment');
+        }
+
+        $this->withSuccess('Payment successful!');
+        return $this->redirect('checkout/complete');
+    }
+
+    public function paypalCancel(Request $request): Response
+    {
+        $this->withError('PayPal payment was cancelled. You can try again.');
+        return $this->redirect('checkout/payment');
+    }
+
+    // --------------------------------------------- PayPal Advanced (Card Fields)
+
+    /**
+     * Issue the public client id and a short-lived client token used to load
+     * the PayPal JS SDK (Buttons + advanced Card Fields) in the browser.
+     */
+    public function paypalClientToken(Request $request): Response
+    {
+        if (!$this->paypal->isConfigured()) {
+            return $this->json(['success' => false, 'message' => 'PayPal is not configured.'], 503);
+        }
+
+        try {
+            $clientToken = $this->paypal->generateClientToken();
+        } catch (Throwable $e) {
+            logger('PayPal client token failed', ['error' => $e->getMessage()], 'error');
+            return $this->json([
+                'success' => false,
+                'message' => 'Could not initialise PayPal.' . $this->debugDetail($e),
+            ], 502);
+        }
+
+        $client = $this->auth->client();
+        $currency = $this->invoiceCurrency((int) ($client['id'] ?? $this->auth->id()));
+
+        return $this->json([
+            'success'      => true,
+            'client_id'    => $this->paypal->clientId(),
+            'client_token' => $clientToken,
+            'currency'     => $currency['code'],
+            'mode'         => $this->paypal->mode(),
+        ]);
+    }
+
+    /**
+     * Create a PayPal order for the SDK flow and return its id as JSON. Shared
+     * by both the PayPal wallet buttons and the advanced card fields.
+     */
+    public function paypalOrder(Request $request): Response
+    {
+        $invoice = $this->loadOwnedInvoice($request->int('invoice_id'));
+        if ($invoice === null) {
+            return $this->json(['success' => false, 'message' => 'Invoice not found.'], 404);
+        }
+        if ($invoice->status === 'Paid') {
+            return $this->json(['success' => false, 'message' => 'This invoice is already paid.'], 409);
+        }
+
+        $currency = $this->invoiceCurrency((int) $invoice->userid);
+
+        try {
+            $order = $this->paypal->createOrder(
+                (float) $invoice->total,
+                $currency['code'],
+                'INV-' . $invoice->id,
+                url('payment/paypal/return?invoice=' . $invoice->id),
+                url('payment/paypal/cancel?invoice=' . $invoice->id)
+            );
+        } catch (Throwable $e) {
+            logger('PayPal order (SDK) failed', ['error' => $e->getMessage()], 'error');
+            return $this->json([
+                'success' => false,
+                'message' => 'Could not start PayPal payment.' . $this->debugDetail($e),
+            ], 502);
+        }
+
+        $this->session->set('paypal_order_' . $invoice->id, $order['id']);
+        return $this->json(['success' => true, 'id' => $order['id']]);
+    }
+
+    /**
+     * Capture an order approved client-side (wallet button or card fields) and
+     * mark the WHMCS invoice paid. Returns JSON for the SDK onApprove handler.
+     */
+    public function paypalCapture(Request $request): Response
+    {
+        $invoice = $this->loadOwnedInvoice($request->int('invoice_id'));
+        if ($invoice === null) {
+            return $this->json(['success' => false, 'message' => 'Invoice not found.'], 404);
+        }
+
+        $orderId = $request->string('order_id');
+        if ($orderId === '') {
+            $orderId = (string) $this->session->get('paypal_order_' . $invoice->id, '');
+        }
+
+        $result = $this->capturePaypalOrder($invoice, $orderId, $request);
+
+        return $this->json([
+            'success'  => $result['success'],
+            'message'  => $result['message'],
+            'redirect' => $result['success'] ? url('checkout/complete') : null,
+        ], $result['success'] ? 200 : 402);
+    }
+
+    /**
+     * Server-side capture + invoice settlement shared by the redirect return
+     * handler and the SDK (AJAX) capture endpoint.
+     *
+     * @return array{success:bool,message:string}
+     */
+    private function capturePaypalOrder(object $invoice, string $orderId, Request $request): array
+    {
+        if ($orderId === '') {
+            return ['success' => false, 'message' => 'Missing PayPal order reference.'];
+        }
+
         try {
             $capture = $this->paypal->captureOrder($orderId);
         } catch (Throwable $e) {
             logger('PayPal capture failed', ['error' => $e->getMessage()], 'error');
-            $this->withError('We could not confirm your PayPal payment.');
-            return $this->redirect('checkout/payment');
+            return ['success' => false, 'message' => 'We could not confirm your PayPal payment.' . $this->debugDetail($e)];
         }
 
         if (!$capture['captured']) {
-            $this->withError('PayPal payment was not completed.');
-            return $this->redirect('checkout/payment');
+            return ['success' => false, 'message' => 'PayPal payment was not completed.'];
         }
 
         try {
@@ -232,14 +354,7 @@ final class PaymentController extends Controller
         $this->finaliseSession((int) $invoice->id, $capture['transaction_id']);
         ActivityLog::record('payment_success', ['gateway' => 'paypal', 'invoice' => $invoice->id], (int) $invoice->userid, session_id(), $request->ip());
 
-        $this->withSuccess('Payment successful!');
-        return $this->redirect('checkout/complete');
-    }
-
-    public function paypalCancel(Request $request): Response
-    {
-        $this->withError('PayPal payment was cancelled. You can try again.');
-        return $this->redirect('checkout/payment');
+        return ['success' => true, 'message' => 'Payment successful!'];
     }
 
     public function paypalWebhook(Request $request): Response
@@ -273,6 +388,16 @@ final class PaymentController extends Controller
     }
 
     // ------------------------------------------------------------------ Helpers
+
+    /**
+     * Append the underlying error reason to a user-facing message, but only
+     * when APP_DEBUG is on. In production the generic message is shown so we
+     * never leak gateway internals to buyers.
+     */
+    private function debugDetail(Throwable $e): string
+    {
+        return config('app.debug') ? ' (' . $e->getMessage() . ')' : '';
+    }
 
     /**
      * Restrict the requested Razorpay Checkout method to a known set so we can

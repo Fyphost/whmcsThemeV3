@@ -122,6 +122,10 @@ return static function (Router $router): void {
         $router->get('/paypal/return', PaymentController::class . '@paypalReturn');
         $router->get('/paypal/cancel', PaymentController::class . '@paypalCancel');
         $router->post('/paypal/webhook', PaymentController::class . '@paypalWebhook');
+        // PayPal Advanced (JS SDK: wallet buttons + advanced card fields)
+        $router->get('/paypal/token', PaymentController::class . '@paypalClientToken', [RequireAuth::class]);
+        $router->post('/paypal/order', PaymentController::class . '@paypalOrder', [VerifyCsrf::class, RequireAuth::class]);
+        $router->post('/paypal/capture', PaymentController::class . '@paypalCapture', [VerifyCsrf::class, RequireAuth::class]);
     });
 
     // --- Admin ---------------------------------------------------------------

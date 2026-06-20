@@ -70,17 +70,55 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
             <?php endif; ?>
 
             <?php if (!empty($gateways['paypal'])): ?>
-                <div class="rounded-xl border border-slate-200 p-5 dark:border-slate-700">
-                    <div class="flex items-center justify-between">
+                <div id="paypal-section" class="rounded-2xl border border-slate-200 p-5 dark:border-slate-700">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
                         <div class="flex items-center gap-3">
                             <span class="grid h-10 w-10 place-items-center rounded-lg bg-[#003087] text-white text-xs font-bold">PP</span>
                             <div>
                                 <div class="font-semibold">PayPal</div>
-                                <div class="text-xs text-slate-400">PayPal balance · Cards · Subscriptions</div>
+                                <div class="text-xs text-slate-400">PayPal balance, Credit &amp; Debit Cards</div>
                             </div>
                         </div>
-                        <a href="<?= $this->e(url('payment/paypal/create?invoice=' . (int) $pending['invoice_id'])) ?>" class="rounded-lg bg-[#003087] px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90">Pay with PayPal</a>
                     </div>
+
+                    <!-- PayPal smart buttons (wallet / Pay Later) -->
+                    <div id="paypal-button-container" class="mt-4"></div>
+
+                    <!-- Advanced Credit & Debit Card payments (hosted card fields) -->
+                    <div id="paypal-card-wrap" class="mt-4 hidden">
+                        <div class="relative flex items-center py-2">
+                            <div class="flex-grow border-t border-slate-200 dark:border-slate-700"></div>
+                            <span class="mx-3 text-xs uppercase tracking-wide text-slate-400">Or pay by card</span>
+                            <div class="flex-grow border-t border-slate-200 dark:border-slate-700"></div>
+                        </div>
+                        <div class="space-y-3">
+                            <div>
+                                <label class="mb-1 block text-xs font-medium text-slate-500">Name on card</label>
+                                <div id="card-name-field-container" class="paypal-card-field"></div>
+                            </div>
+                            <div>
+                                <label class="mb-1 block text-xs font-medium text-slate-500">Card number</label>
+                                <div id="card-number-field-container" class="paypal-card-field"></div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="mb-1 block text-xs font-medium text-slate-500">Expiry</label>
+                                    <div id="card-expiry-field-container" class="paypal-card-field"></div>
+                                </div>
+                                <div>
+                                    <label class="mb-1 block text-xs font-medium text-slate-500">CVV</label>
+                                    <div id="card-cvv-field-container" class="paypal-card-field"></div>
+                                </div>
+                            </div>
+                            <button id="paypal-card-submit" type="button" class="mt-2 w-full rounded-lg bg-[#003087] px-5 py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-60">
+                                Pay <?= $this->e($totalFmt) ?> by card
+                            </button>
+                            <p class="text-center text-[11px] text-slate-400">Card details are entered in secure fields hosted by PayPal.</p>
+                        </div>
+                    </div>
+
+                    <div id="paypal-loading" class="mt-4 text-sm text-slate-400">Loading PayPal&hellip;</div>
+                    <div id="paypal-error" class="mt-3 hidden rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 dark:border-rose-800/50 dark:bg-rose-900/20 dark:text-rose-200"></div>
                 </div>
             <?php endif; ?>
 
@@ -172,6 +210,120 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
     triggers.forEach(function (el) {
         el.addEventListener('click', function () { start(el.getAttribute('data-rzp-method') || ''); });
     });
+})();
+</script>
+<?php endif; ?>
+
+<?php if (!empty($gateways['paypal'])): ?>
+<style>
+.paypal-card-field{border:1px solid #cbd5e1;border-radius:0.5rem;padding:0 0.75rem;height:44px;background:#fff;}
+.dark .paypal-card-field{background:#1e293b;border-color:#334155;}
+</style>
+<script>
+(function () {
+    var INVOICE = <?= (int) $pending['invoice_id'] ?>;
+    var BASE = (window.CART_BASE || '/').replace(/\/+$/, '/');
+    function u(p) { return BASE.replace(/\/$/, '') + '/' + p.replace(/^\//, ''); }
+
+    var loadingEl = document.getElementById('paypal-loading');
+    var errorEl = document.getElementById('paypal-error');
+    function showError(msg) {
+        if (errorEl) { errorEl.textContent = msg; errorEl.classList.remove('hidden'); }
+        if (loadingEl) { loadingEl.classList.add('hidden'); }
+    }
+    function clearError() { if (errorEl) { errorEl.classList.add('hidden'); } }
+    function hideLoading() { if (loadingEl) { loadingEl.classList.add('hidden'); } }
+
+    function postJson(path, body) {
+        return fetch(u(path), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': window.CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
+            credentials: 'same-origin',
+            body: JSON.stringify(body || {})
+        }).then(function (r) {
+            return r.json().catch(function () { throw new Error('Unexpected response (HTTP ' + r.status + ')'); });
+        });
+    }
+
+    function createOrder() {
+        return postJson('payment/paypal/order', { invoice_id: INVOICE }).then(function (data) {
+            if (!data.success || !data.id) { throw new Error(data.message || 'Could not start PayPal payment'); }
+            return data.id;
+        });
+    }
+    function onApprove(data) {
+        return postJson('payment/paypal/capture', { invoice_id: INVOICE, order_id: data.orderID }).then(function (res) {
+            if (res.success && res.redirect) { window.location.href = res.redirect; return; }
+            throw new Error(res.message || 'We could not confirm your PayPal payment.');
+        });
+    }
+
+    // 1) Fetch the public client-id + a fresh client token, then load the SDK.
+    fetch(u('payment/paypal/token'), { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (cfg) {
+            if (!cfg.success) { showError(cfg.message || 'Could not initialise PayPal.'); return; }
+            var params = new URLSearchParams({
+                'client-id': cfg.client_id,
+                'currency': cfg.currency || 'USD',
+                'intent': 'capture',
+                'components': 'buttons,card-fields'
+            });
+            var s = document.createElement('script');
+            s.src = 'https://www.paypal.com/sdk/js?' + params.toString();
+            s.setAttribute('data-client-token', cfg.client_token);
+            s.onload = initPaypal;
+            s.onerror = function () { showError('Failed to load the PayPal SDK.'); };
+            document.head.appendChild(s);
+        })
+        .catch(function () { showError('Could not initialise PayPal.'); });
+
+    // 2) Render the wallet buttons and the advanced card fields.
+    function initPaypal() {
+        hideLoading();
+        if (!window.paypal) { showError('PayPal SDK unavailable.'); return; }
+
+        if (window.paypal.Buttons) {
+            try {
+                window.paypal.Buttons({
+                    style: { layout: 'vertical', shape: 'rect', label: 'paypal' },
+                    createOrder: createOrder,
+                    onApprove: onApprove,
+                    onError: function (err) { showError('PayPal error: ' + (err && err.message ? err.message : 'unknown')); }
+                }).render('#paypal-button-container');
+            } catch (e) { /* button render is non-fatal */ }
+        }
+
+        if (window.paypal.CardFields) {
+            var cardField = window.paypal.CardFields({
+                createOrder: createOrder,
+                onApprove: onApprove,
+                onError: function (err) { showError('Card payment failed: ' + (err && err.message ? err.message : 'unknown')); }
+            });
+
+            if (cardField.isEligible()) {
+                document.getElementById('paypal-card-wrap').classList.remove('hidden');
+                cardField.NameField().render('#card-name-field-container');
+                cardField.NumberField().render('#card-number-field-container');
+                cardField.ExpiryField().render('#card-expiry-field-container');
+                cardField.CVVField().render('#card-cvv-field-container');
+
+                var submitBtn = document.getElementById('paypal-card-submit');
+                submitBtn.addEventListener('click', function () {
+                    clearError();
+                    var label = submitBtn.textContent;
+                    submitBtn.disabled = true;
+                    submitBtn.textContent = 'Processing…';
+                    cardField.submit().catch(function (err) {
+                        showError('Card payment failed: ' + (err && err.message ? err.message : 'please check your card details.'));
+                    }).then(function () {
+                        submitBtn.disabled = false;
+                        submitBtn.textContent = label;
+                    });
+                });
+            }
+        }
+    }
 })();
 </script>
 <?php endif; ?>
