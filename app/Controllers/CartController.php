@@ -209,7 +209,7 @@ final class CartController extends Controller
     public function applyPromo(Request $request): Response
     {
         $this->withContext($request);
-        $code = $request->string('promo_code');
+        $code = $request->string('c') ?: $request->string('promo_code');
         $this->cart->applyPromo($code);
 
         $summary = $this->cart->summary();

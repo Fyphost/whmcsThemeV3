@@ -71,6 +71,9 @@ final class PayPalGateway implements PaymentGateway
                 'cancel_url'          => $cancelUrl,
                 'shipping_preference' => 'NO_SHIPPING',
                 'user_action'         => 'PAY_NOW',
+                // Bias the hosted page toward PayPal-account login rather than
+                // the guest credit-card form.
+                'landing_page'        => 'LOGIN',
             ],
         ];
 
