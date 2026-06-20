@@ -224,6 +224,10 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
     var INVOICE = <?= (int) $pending['invoice_id'] ?>;
     var BASE = (window.CART_BASE || '/').replace(/\/+$/, '/');
     function u(p) { return BASE.replace(/\/$/, '') + '/' + p.replace(/^\//, ''); }
+    // Post/Get through the real front-controller file (index.php) and pass the
+    // intended route via __route. This avoids hosts whose nginx only forwards
+    // GET (not POST) for clean/extensionless URLs to the front controller.
+    function routeUrl(route) { return u('index.php') + '?__route=' + encodeURIComponent(route); }
 
     var loadingEl = document.getElementById('paypal-loading');
     var errorEl = document.getElementById('paypal-error');
@@ -234,8 +238,8 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
     function clearError() { if (errorEl) { errorEl.classList.add('hidden'); } }
     function hideLoading() { if (loadingEl) { loadingEl.classList.add('hidden'); } }
 
-    function postJson(path, body) {
-        var endpoint = u(path);
+    function postJson(route, body) {
+        var endpoint = routeUrl(route);
         return fetch(endpoint, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': window.CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
@@ -247,27 +251,27 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
                 catch (e) {
                     var snippet = (text || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
                     if (window.console) { console.error('PayPal endpoint returned non-JSON', { url: endpoint, status: r.status, body: text }); }
-                    throw new Error('HTTP ' + r.status + ' at /' + path + (snippet ? ' \u2014 ' + snippet : ''));
+                    throw new Error('HTTP ' + r.status + ' at ' + route + (snippet ? ' \u2014 ' + snippet : ''));
                 }
             });
         });
     }
 
     function createOrder() {
-        return postJson('api/paypal/checkout', { invoice_id: INVOICE }).then(function (data) {
+        return postJson('/api/paypal/checkout', { invoice_id: INVOICE }).then(function (data) {
             if (!data.success || !data.id) { throw new Error(data.message || 'Could not start PayPal payment'); }
             return data.id;
         });
     }
     function onApprove(data) {
-        return postJson('api/paypal/settle', { invoice_id: INVOICE, order_id: data.orderID }).then(function (res) {
+        return postJson('/api/paypal/settle', { invoice_id: INVOICE, order_id: data.orderID }).then(function (res) {
             if (res.success && res.redirect) { window.location.href = res.redirect; return; }
             throw new Error(res.message || 'We could not confirm your PayPal payment.');
         });
     }
 
     // 1) Fetch the public client-id + a fresh client token, then load the SDK.
-    var tokenUrl = u('api/paypal/setup');
+    var tokenUrl = routeUrl('/api/paypal/setup');
     fetch(tokenUrl, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
         .then(function (r) {
             return r.text().then(function (text) {

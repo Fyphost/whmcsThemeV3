@@ -57,6 +57,17 @@ final class Request
 
     public function path(): string
     {
+        // Allow the intended route to be supplied explicitly via "__route".
+        // Some nginx setups only forward GET (not POST) for clean/extensionless
+        // URLs to the front controller, so the browser can POST directly to
+        // /index.php?__route=/api/... and we resolve the real route here.
+        $override = (string) ($this->query['__route'] ?? '');
+        if ($override !== '') {
+            $overridePath = parse_url($override, PHP_URL_PATH);
+            $path = '/' . trim((string) ($overridePath ?: $override), '/');
+            return $path === '/' ? '/' : $path;
+        }
+
         $uri = (string) ($this->server['REQUEST_URI'] ?? '/');
         $path = parse_url($uri, PHP_URL_PATH) ?: '/';
         $path = '/' . trim($path, '/');
