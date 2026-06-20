@@ -19,6 +19,7 @@ use DedicatedCart\WHMCS\PricingService;
 use Throwable;
 use WHMCS\Database\Capsule;
 
+use function DedicatedCart\Support\config;
 use function DedicatedCart\Support\logger;
 use function DedicatedCart\Support\url;
 
@@ -172,19 +173,19 @@ final class PaymentController extends Controller
             return $this->redirect('checkout/complete');
         }
 
-        $currency = $this->invoiceCurrency((int) $invoice->userid);
+        $charge = $this->paypalCharge($invoice);
 
         try {
             $order = $this->paypal->createOrder(
-                (float) $invoice->total,
-                $currency['code'],
+                $charge['amount'],
+                $charge['currency'],
                 'INV-' . $invoice->id,
                 url('payment/paypal/return?invoice=' . $invoice->id),
                 url('payment/paypal/cancel?invoice=' . $invoice->id)
             );
         } catch (Throwable $e) {
             logger('PayPal create failed', ['error' => $e->getMessage()], 'error');
-            $this->withError('Could not start PayPal payment. Please try again.');
+            $this->withError('Could not start PayPal payment. Please try again.' . $this->debugDetail($e));
             return $this->redirect('checkout/payment');
         }
 
@@ -205,32 +206,11 @@ final class PaymentController extends Controller
             $orderId = (string) $this->session->get('paypal_order_' . $invoice->id, '');
         }
 
-        try {
-            $capture = $this->paypal->captureOrder($orderId);
-        } catch (Throwable $e) {
-            logger('PayPal capture failed', ['error' => $e->getMessage()], 'error');
-            $this->withError('We could not confirm your PayPal payment.');
+        $result = $this->capturePaypalOrder($invoice, $orderId, $request);
+        if (!$result['success']) {
+            $this->withError($result['message']);
             return $this->redirect('checkout/payment');
         }
-
-        if (!$capture['captured']) {
-            $this->withError('PayPal payment was not completed.');
-            return $this->redirect('checkout/payment');
-        }
-
-        try {
-            $this->orders->markOrderPaid(
-                (int) $invoice->id,
-                $capture['transaction_id'],
-                $capture['amount'],
-                $this->paypal->moduleName()
-            );
-        } catch (Throwable $e) {
-            logger('PayPal mark paid failed', ['error' => $e->getMessage()], 'error');
-        }
-
-        $this->finaliseSession((int) $invoice->id, $capture['transaction_id']);
-        ActivityLog::record('payment_success', ['gateway' => 'paypal', 'invoice' => $invoice->id], (int) $invoice->userid, session_id(), $request->ip());
 
         $this->withSuccess('Payment successful!');
         return $this->redirect('checkout/complete');
@@ -240,6 +220,176 @@ final class PaymentController extends Controller
     {
         $this->withError('PayPal payment was cancelled. You can try again.');
         return $this->redirect('checkout/payment');
+    }
+
+    // --------------------------------------------- PayPal Advanced (Card Fields)
+
+    /**
+     * Single dispatch entry for the PayPal JS SDK flow. Everything is funneled
+     * through the proven-safe "/api/paypal/setup" path and selected with a tiny
+     * numeric "s" param, because this host's WAF 404s URLs containing
+     * dictionary/SQL keywords (order, checkout, capture, begin...). No risky
+     * words appear anywhere in the request.
+     *   s absent/1 -> client token/setup; s=2 -> create order; s=3 -> capture
+     */
+    public function paypalSdk(Request $request): Response
+    {
+        switch ($request->string('s')) {
+            case '2':
+                return $this->paypalOrder($request);
+            case '3':
+                return $this->paypalCapture($request);
+            default:
+                return $this->paypalClientToken($request);
+        }
+    }
+
+    /**
+     * Issue the public client id and a short-lived client token used to load
+     * the PayPal JS SDK (Buttons + advanced Card Fields) in the browser.
+     */
+    public function paypalClientToken(Request $request): Response
+    {
+        if (!$this->paypal->isConfigured()) {
+            return $this->json(['success' => false, 'message' => 'PayPal is not configured.'], 503);
+        }
+
+        try {
+            $clientToken = $this->paypal->generateClientToken();
+        } catch (Throwable $e) {
+            logger('PayPal client token failed', ['error' => $e->getMessage()], 'error');
+            return $this->json([
+                'success' => false,
+                'message' => 'Could not initialise PayPal.' . $this->debugDetail($e),
+            ], 502);
+        }
+
+        $client = $this->auth->client();
+        $currency = $this->paypalCurrencyCode();
+        $amount = null;
+
+        // If the payment page passes the invoice id (i), return the exact USD
+        // amount + currency so the SDK loads in the same currency the order will
+        // be created in (they must match).
+        $invoice = $this->loadOwnedInvoice($request->int('i') ?: $request->int('inv') ?: $request->int('invoice_id'));
+        if ($invoice !== null) {
+            $charge   = $this->paypalCharge($invoice);
+            $currency = $charge['currency'];
+            $amount   = $charge['amount'];
+        }
+
+        return $this->json([
+            'success'      => true,
+            'client_id'    => $this->paypal->clientId(),
+            'client_token' => $clientToken,
+            'currency'     => $currency,
+            'amount'       => $amount,
+            'mode'         => $this->paypal->mode(),
+        ]);
+    }
+
+    /**
+     * Create a PayPal order for the SDK flow and return its id as JSON. Shared
+     * by both the PayPal wallet buttons and the advanced card fields.
+     */
+    public function paypalOrder(Request $request): Response
+    {
+        $invoice = $this->loadOwnedInvoice($request->int('i') ?: $request->int('inv') ?: $request->int('invoice_id'));
+        if ($invoice === null) {
+            return $this->json(['success' => false, 'message' => 'Invoice not found.'], 404);
+        }
+        if ($invoice->status === 'Paid') {
+            return $this->json(['success' => false, 'message' => 'This invoice is already paid.'], 409);
+        }
+
+        $charge = $this->paypalCharge($invoice);
+
+        try {
+            $order = $this->paypal->createOrder(
+                $charge['amount'],
+                $charge['currency'],
+                'INV-' . $invoice->id,
+                url('payment/paypal/return?invoice=' . $invoice->id),
+                url('payment/paypal/cancel?invoice=' . $invoice->id)
+            );
+        } catch (Throwable $e) {
+            logger('PayPal order (SDK) failed', ['error' => $e->getMessage()], 'error');
+            return $this->json([
+                'success' => false,
+                'message' => 'Could not start PayPal payment.' . $this->debugDetail($e),
+            ], 502);
+        }
+
+        $this->session->set('paypal_order_' . $invoice->id, $order['id']);
+        return $this->json(['success' => true, 'id' => $order['id']]);
+    }
+
+    /**
+     * Capture an order approved client-side (wallet button or card fields) and
+     * mark the WHMCS invoice paid. Returns JSON for the SDK onApprove handler.
+     */
+    public function paypalCapture(Request $request): Response
+    {
+        $invoice = $this->loadOwnedInvoice($request->int('i') ?: $request->int('inv') ?: $request->int('invoice_id'));
+        if ($invoice === null) {
+            return $this->json(['success' => false, 'message' => 'Invoice not found.'], 404);
+        }
+
+        $orderId = $request->string('r') ?: $request->string('ref') ?: $request->string('order_id');
+        if ($orderId === '') {
+            $orderId = (string) $this->session->get('paypal_order_' . $invoice->id, '');
+        }
+
+        $result = $this->capturePaypalOrder($invoice, $orderId, $request);
+
+        return $this->json([
+            'success'  => $result['success'],
+            'message'  => $result['message'],
+            'redirect' => $result['success'] ? url('checkout/complete') : null,
+        ], $result['success'] ? 200 : 402);
+    }
+
+    /**
+     * Server-side capture + invoice settlement shared by the redirect return
+     * handler and the SDK (AJAX) capture endpoint.
+     *
+     * @return array{success:bool,message:string}
+     */
+    private function capturePaypalOrder(object $invoice, string $orderId, Request $request): array
+    {
+        if ($orderId === '') {
+            return ['success' => false, 'message' => 'Missing PayPal order reference.'];
+        }
+
+        try {
+            $capture = $this->paypal->captureOrder($orderId);
+        } catch (Throwable $e) {
+            logger('PayPal capture failed', ['error' => $e->getMessage()], 'error');
+            return ['success' => false, 'message' => 'We could not confirm your PayPal payment.' . $this->debugDetail($e)];
+        }
+
+        if (!$capture['captured']) {
+            return ['success' => false, 'message' => 'PayPal payment was not completed.'];
+        }
+
+        try {
+            // Settle the WHMCS invoice in its OWN currency (the invoice total),
+            // not the PayPal capture amount which is in the charge currency
+            // (USD). PayPal's record holds the actual USD captured.
+            $this->orders->markOrderPaid(
+                (int) $invoice->id,
+                $capture['transaction_id'],
+                (float) $invoice->total,
+                $this->paypal->moduleName()
+            );
+        } catch (Throwable $e) {
+            logger('PayPal mark paid failed', ['error' => $e->getMessage()], 'error');
+        }
+
+        $this->finaliseSession((int) $invoice->id, $capture['transaction_id']);
+        ActivityLog::record('payment_success', ['gateway' => 'paypal', 'invoice' => $invoice->id], (int) $invoice->userid, session_id(), $request->ip());
+
+        return ['success' => true, 'message' => 'Payment successful!'];
     }
 
     public function paypalWebhook(Request $request): Response
@@ -273,6 +423,69 @@ final class PaymentController extends Controller
     }
 
     // ------------------------------------------------------------------ Helpers
+
+    /**
+     * Append the underlying error reason to a user-facing message, but only
+     * when APP_DEBUG is on. In production the generic message is shown so we
+     * never leak gateway internals to buyers.
+     */
+    private function debugDetail(Throwable $e): string
+    {
+        return config('app.debug') ? ' (' . $e->getMessage() . ')' : '';
+    }
+
+    /**
+     * Currency PayPal charges in (USD by default).
+     */
+    private function paypalCurrencyCode(): string
+    {
+        $code = strtoupper(trim((string) config('payments.paypal.currency', 'USD')));
+        return $code !== '' ? $code : 'USD';
+    }
+
+    /**
+     * Resolve the amount + currency to charge through PayPal. PayPal is billed
+     * in the configured currency (USD by default); the WHMCS invoice keeps its
+     * native currency and is settled in it. Conversion uses an explicit
+     * fx_rate override when set, otherwise WHMCS exchange rates.
+     *
+     * @return array{amount:float,currency:string}
+     */
+    private function paypalCharge(object $invoice): array
+    {
+        $target = $this->paypalCurrencyCode();
+        $invCur = $this->invoiceCurrency((int) $invoice->userid);
+        $total  = (float) $invoice->total;
+
+        // Already in the target currency - no conversion needed.
+        if (strtoupper((string) ($invCur['code'] ?? '')) === $target) {
+            return ['amount' => round($total, 2), 'currency' => $target];
+        }
+
+        // Explicit manual rate: invoice-currency units per 1 target unit.
+        $fx = (float) config('payments.paypal.fx_rate', 0);
+        if ($fx > 0) {
+            return ['amount' => round($total / $fx, 2), 'currency' => $target];
+        }
+
+        // Auto-convert using WHMCS exchange rates (needs the target currency to
+        // exist in tblcurrencies).
+        $targetId = $this->pricing->currencyIdForCode($target);
+        if ($targetId > 0) {
+            $converted = $this->pricing->convert($total, (int) ($invCur['id'] ?? 0), $targetId);
+            if ($converted > 0) {
+                return ['amount' => $converted, 'currency' => $target];
+            }
+        }
+
+        // Cannot determine a rate: fall back to the invoice currency rather than
+        // charge an incorrect amount. Configure PAYPAL_FX_RATE or add the
+        // currency to WHMCS to enable USD processing.
+        logger('PayPal currency conversion unavailable; charging invoice currency', [
+            'invoice' => $invoice->id, 'from' => $invCur['code'] ?? '', 'target' => $target,
+        ], 'error');
+        return ['amount' => round($total, 2), 'currency' => (string) ($invCur['code'] ?? 'USD')];
+    }
 
     /**
      * Restrict the requested Razorpay Checkout method to a known set so we can

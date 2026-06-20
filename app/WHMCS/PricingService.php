@@ -159,6 +159,31 @@ final class PricingService
     }
 
     /**
+     * Convert an amount between two WHMCS currencies using their stored rates
+     * (each rate is units-per-1-unit-of-the-default-currency). Returns the
+     * amount rounded to 2 dp. If either currency is unknown the amount is
+     * returned unchanged.
+     */
+    public function convert(float $amount, int $fromCurrencyId, int $toCurrencyId): float
+    {
+        if ($fromCurrencyId === $toCurrencyId) {
+            return round($amount, 2);
+        }
+        $from = $this->currency($fromCurrencyId);
+        $to   = $this->currency($toCurrencyId);
+        $fromRate = (float) ($from['rate'] ?? 1.0);
+        $toRate   = (float) ($to['rate'] ?? 1.0);
+        if ($fromRate <= 0) {
+            $fromRate = 1.0;
+        }
+        if ($toRate <= 0) {
+            $toRate = 1.0;
+        }
+        $inDefault = $amount / $fromRate;
+        return round($inDefault * $toRate, 2);
+    }
+
+    /**
      * Resolve a currency id from an ISO code (e.g. "USD", "INR"). Returns 0 if
      * the code is unknown so the caller can fall back to the default currency.
      */

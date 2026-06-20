@@ -89,6 +89,14 @@ return [
             'client_id'     => env('PAYPAL_CLIENT_ID', ''),
             'client_secret' => env('PAYPAL_CLIENT_SECRET', ''),
             'webhook_id'    => env('PAYPAL_WEBHOOK_ID', ''),
+            // Currency PayPal charges in. The WHMCS invoice keeps its own
+            // currency; the amount is converted to this for the PayPal charge.
+            'currency'      => env('PAYPAL_CURRENCY', 'USD'),
+            // Optional manual FX: units of the invoice/store currency that equal
+            // 1 unit of PAYPAL_CURRENCY (e.g. 83 means 83 INR = 1 USD). Only
+            // needed when the target currency is NOT configured in WHMCS. Leave
+            // 0 to auto-convert using WHMCS exchange rates.
+            'fx_rate'       => (float) env('PAYPAL_FX_RATE', 0),
             'gateway'       => 'paypalcheckout',
         ],
     ],

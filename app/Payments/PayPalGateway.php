@@ -41,6 +41,41 @@ final class PayPalGateway implements PaymentGateway
         return $this->clientId !== '' && $this->clientSecret !== '';
     }
 
+    /**
+     * Public client id, safe to expose to the browser. Required to load the
+     * PayPal JS SDK for the Buttons and advanced Card Fields components.
+     */
+    public function clientId(): string
+    {
+        return $this->clientId;
+    }
+
+    /**
+     * Resolved environment: "sandbox" or "live".
+     */
+    public function mode(): string
+    {
+        return $this->mode;
+    }
+
+    /**
+     * Generate a short-lived client token used by the advanced card-fields
+     * integration (Advanced Credit & Debit Card Payments). The token scopes the
+     * SDK session to this merchant and is required for the hosted card fields to
+     * render and to satisfy 3-D Secure.
+     */
+    public function generateClientToken(): string
+    {
+        $token = $this->accessToken();
+        $response = $this->request('POST', '/v1/identity/generate-token', [], $token, ['Accept-Language: en_US']);
+
+        $clientToken = (string) ($response['client_token'] ?? '');
+        if ($clientToken === '') {
+            throw new RuntimeException('PayPal did not return a client token.');
+        }
+        return $clientToken;
+    }
+
     private function apiBase(): string
     {
         return $this->mode === 'sandbox'
@@ -176,23 +211,29 @@ final class PayPalGateway implements PaymentGateway
 
     /**
      * @param array<string,mixed> $body
+     * @param array<int,string>   $extraHeaders
      * @return array<string,mixed>
      */
-    private function request(string $method, string $path, array $body, string $token): array
+    private function request(string $method, string $path, array $body, string $token, array $extraHeaders = []): array
     {
+        $headers = array_merge([
+            'Content-Type: application/json',
+            'Authorization: Bearer ' . $token,
+        ], $extraHeaders);
+
         $ch = curl_init($this->apiBase() . $path);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_CUSTOMREQUEST  => $method,
-            CURLOPT_HTTPHEADER     => [
-                'Content-Type: application/json',
-                'Authorization: Bearer ' . $token,
-            ],
+            CURLOPT_HTTPHEADER     => $headers,
             CURLOPT_TIMEOUT        => 30,
             CURLOPT_SSL_VERIFYPEER => true,
         ]);
         if ($method !== 'GET') {
-            curl_setopt($ch, CURLOPT_POSTFIELDS, (string) json_encode($body));
+            // Send a valid JSON object for empty payloads ("{}" not "[]") so
+            // endpoints that reject malformed bodies (e.g. generate-token) are
+            // happy.
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $body === [] ? '{}' : (string) json_encode($body));
         }
 
         $raw = curl_exec($ch);

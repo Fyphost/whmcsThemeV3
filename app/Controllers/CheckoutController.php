@@ -263,15 +263,31 @@ final class CheckoutController extends Controller
 
         ActivityLog::record('checkout_step', ['step' => 'payment'], $this->auth->id(), session_id(), $request->ip());
 
+        // Route gateways by the invoice currency:
+        //   INR -> Razorpay only (charges INR)
+        //   USD -> PayPal only, wallet button (no advanced card fields)
+        // This prevents charging a USD amount through the INR gateway (or vice
+        // versa), which made the gateways "treat dollars like rupees".
+        $currencyCode = strtoupper((string) ($pending['currency']['code'] ?? ''));
+        $razorpayOn   = (bool) config('payments.razorpay.key_id');
+        $paypalOn     = (bool) config('payments.paypal.client_id');
+
+        if ($currencyCode === 'INR') {
+            $gateways = ['razorpay' => $razorpayOn, 'paypal' => false];
+        } elseif ($currencyCode === 'USD') {
+            $gateways = ['razorpay' => false, 'paypal' => $paypalOn];
+        } else {
+            $gateways = ['razorpay' => $razorpayOn, 'paypal' => $paypalOn];
+        }
+
         return $this->render('checkout.payment', [
-            'title'   => 'Checkout · Payment',
-            'step'    => 4,
-            'pending' => $pending,
-            'client'  => $this->auth->client(),
-            'gateways' => [
-                'razorpay' => (bool) config('payments.razorpay.key_id'),
-                'paypal'   => (bool) config('payments.paypal.client_id'),
-            ],
+            'title'    => 'Checkout · Payment',
+            'step'     => 4,
+            'pending'  => $pending,
+            'client'   => $this->auth->client(),
+            'gateways' => $gateways,
+            // PayPal shows the wallet button only - no advanced credit-card fields.
+            'paypal_cards' => false,
         ]);
     }
 

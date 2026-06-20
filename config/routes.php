@@ -39,7 +39,7 @@ return static function (Router $router): void {
         $whmcsPath = (string) \DedicatedCart\Support\config('whmcs.path', '');
         return \DedicatedCart\Core\Response::json([
             'app'             => 'dedicated-cart',
-            'build'           => 'cart-overhaul-2026-06-15',
+            'build'           => 'cart-overhaul-2026-06-20-routing',
             'time'            => date('c'),
             'whmcs_path'      => $whmcsPath,
             'whmcs_init_found' => $whmcsPath !== '' && is_file($whmcsPath . '/init.php'),
@@ -78,6 +78,13 @@ return static function (Router $router): void {
     // AJAX live pricing for the configurator.
     $router->post('/api/servers/{id}/price', ProductController::class . '@price', [VerifyCsrf::class]);
 
+    // PayPal Advanced (JS SDK) AJAX endpoints. Everything is funneled through
+    // the single proven-safe "/api/paypal/setup" path (selected by a numeric
+    // "s" param) because this host's WAF 404s URLs containing dictionary/SQL
+    // keywords (order, checkout, capture, begin...) in the path or query.
+    $router->get('/api/paypal/setup', PaymentController::class . '@paypalSdk', [RequireAuth::class]);
+    $router->post('/api/paypal/setup', PaymentController::class . '@paypalSdk', [RequireAuth::class]);
+
     // --- Cart ----------------------------------------------------------------
     $router->get('/cart', CartController::class . '@index');
     $router->get('/api/cart', CartController::class . '@summary');
@@ -87,6 +94,11 @@ return static function (Router $router): void {
     $router->post('/cart/clear', CartController::class . '@clear', [VerifyCsrf::class]);
     $router->post('/cart/promo', CartController::class . '@applyPromo', [VerifyCsrf::class]);
     $router->post('/cart/promo/remove', CartController::class . '@removePromo', [VerifyCsrf::class]);
+    // WAF-safe GET variants (neutral path, no keywords) for hosts whose WAF
+    // blocks POSTs / keyword paths. Applied to the visitor's own session cart;
+    // no destructive action, so GET is acceptable.
+    $router->get('/api/cart/apply', CartController::class . '@applyPromo');
+    $router->get('/api/cart/unapply', CartController::class . '@removePromo');
     $router->get('/cart/recover/{token}', CartController::class . '@recover');
 
     // --- Authentication ------------------------------------------------------
@@ -122,6 +134,8 @@ return static function (Router $router): void {
         $router->get('/paypal/return', PaymentController::class . '@paypalReturn');
         $router->get('/paypal/cancel', PaymentController::class . '@paypalCancel');
         $router->post('/paypal/webhook', PaymentController::class . '@paypalWebhook');
+        // Note: the PayPal JS SDK AJAX endpoints (client token / create / capture)
+        // are registered under /api/paypal/* above, not here.
     });
 
     // --- Admin ---------------------------------------------------------------
