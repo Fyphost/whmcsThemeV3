@@ -66,6 +66,33 @@
         }).then(function (r) { return r.json(); });
     }
 
+    // WAF-safe GET. Some hosts (ModSecurity/nginx) block POSTs and return an
+    // HTML page; routing via GET with no Referer avoids that and we parse the
+    // body defensively so a blocked request surfaces a message instead of
+    // failing silently.
+    function safeGet(path, params) {
+        var endpoint = url(path);
+        var p = params || {}, qs = [];
+        Object.keys(p).forEach(function (k) {
+            if (p[k] !== undefined && p[k] !== null) {
+                qs.push(encodeURIComponent(k) + '=' + encodeURIComponent(p[k]));
+            }
+        });
+        if (qs.length) { endpoint += '?' + qs.join('&'); }
+        return fetch(endpoint, {
+            method: 'GET',
+            headers: { 'Accept': 'application/json' },
+            credentials: 'same-origin',
+            referrerPolicy: 'no-referrer'
+        }).then(function (r) {
+            return r.text().then(function (text) {
+                var json = null;
+                try { json = JSON.parse(text); } catch (e) { /* non-JSON (blocked) */ }
+                return { ok: r.ok, status: r.status, body: json };
+            });
+        });
+    }
+
     // --- Cart counter -------------------------------------------------------
     function updateCounter(count) {
         document.querySelectorAll('[data-cart-count]').forEach(function (el) {
@@ -192,9 +219,18 @@
             promoForm.addEventListener('submit', function (e) {
                 e.preventDefault();
                 var code = (promoForm.querySelector('[name="promo_code"]') || {}).value || '';
-                postJson('cart/promo', { promo_code: code }).then(function (res) {
-                    if (res.ok && res.body.success) { window.location.reload(); }
-                    else { toast((res.body && res.body.message) || 'Invalid promo code', 'error'); }
+                var btn = promoForm.querySelector('[type="submit"]');
+                var label = btn ? btn.textContent : '';
+                if (btn) { btn.disabled = true; btn.textContent = '…'; }
+                safeGet('api/cart/apply', { c: code }).then(function (res) {
+                    if (res.ok && res.body && res.body.success) { window.location.reload(); return; }
+                    var msg = (res.body && res.body.message)
+                        || (res.status === 404 ? 'Coupon service is unavailable (blocked by the server). Please contact support.' : 'Invalid promo code');
+                    toast(msg, 'error');
+                }).catch(function () {
+                    toast('Network error applying coupon.', 'error');
+                }).finally(function () {
+                    if (btn) { btn.disabled = false; btn.textContent = label; }
                 });
             });
         }

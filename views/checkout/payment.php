@@ -75,7 +75,7 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
                             <span class="grid h-10 w-10 place-items-center rounded-lg bg-[#003087] text-white text-xs font-bold">PP</span>
                             <div>
                                 <div class="font-semibold">PayPal</div>
-                                <div class="text-xs text-slate-400">PayPal balance · Cards · Subscriptions</div>
+                                <div class="text-xs text-slate-400">Pay securely with your PayPal account</div>
                             </div>
                         </div>
                         <a href="<?= $this->e(url('payment/paypal/create?invoice=' . (int) $pending['invoice_id'])) ?>" class="rounded-lg bg-[#003087] px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90">Pay with PayPal</a>
