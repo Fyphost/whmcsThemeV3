@@ -262,7 +262,7 @@ final class PaymentController extends Controller
      */
     public function paypalOrder(Request $request): Response
     {
-        $invoice = $this->loadOwnedInvoice($request->int('invoice_id'));
+        $invoice = $this->loadOwnedInvoice($request->int('inv') ?: $request->int('invoice_id'));
         if ($invoice === null) {
             return $this->json(['success' => false, 'message' => 'Invoice not found.'], 404);
         }
@@ -298,12 +298,12 @@ final class PaymentController extends Controller
      */
     public function paypalCapture(Request $request): Response
     {
-        $invoice = $this->loadOwnedInvoice($request->int('invoice_id'));
+        $invoice = $this->loadOwnedInvoice($request->int('inv') ?: $request->int('invoice_id'));
         if ($invoice === null) {
             return $this->json(['success' => false, 'message' => 'Invoice not found.'], 404);
         }
 
-        $orderId = $request->string('order_id');
+        $orderId = $request->string('ref') ?: $request->string('order_id');
         if ($orderId === '') {
             $orderId = (string) $this->session->get('paypal_order_' . $invoice->id, '');
         }
