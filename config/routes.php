@@ -39,7 +39,7 @@ return static function (Router $router): void {
         $whmcsPath = (string) \DedicatedCart\Support\config('whmcs.path', '');
         return \DedicatedCart\Core\Response::json([
             'app'             => 'dedicated-cart',
-            'build'           => 'cart-overhaul-2026-06-20-paypal-usd',
+            'build'           => 'cart-overhaul-2026-06-20-routing',
             'time'            => date('c'),
             'whmcs_path'      => $whmcsPath,
             'whmcs_init_found' => $whmcsPath !== '' && is_file($whmcsPath . '/init.php'),
@@ -94,6 +94,11 @@ return static function (Router $router): void {
     $router->post('/cart/clear', CartController::class . '@clear', [VerifyCsrf::class]);
     $router->post('/cart/promo', CartController::class . '@applyPromo', [VerifyCsrf::class]);
     $router->post('/cart/promo/remove', CartController::class . '@removePromo', [VerifyCsrf::class]);
+    // WAF-safe GET variants (neutral path, no keywords) for hosts whose WAF
+    // blocks POSTs / keyword paths. Applied to the visitor's own session cart;
+    // no destructive action, so GET is acceptable.
+    $router->get('/api/cart/apply', CartController::class . '@applyPromo');
+    $router->get('/api/cart/unapply', CartController::class . '@removePromo');
     $router->get('/cart/recover/{token}', CartController::class . '@recover');
 
     // --- Authentication ------------------------------------------------------

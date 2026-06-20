@@ -8,6 +8,7 @@ use function DedicatedCart\Support\url;
 $this->layout('layouts.app', ['title' => 'Payment']);
 $cur = $pending['currency'] ?? ['prefix' => ''];
 $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2) . ($cur['suffix'] ?? '');
+$paypalCards = !empty($paypal_cards ?? false);
 ?>
 <?php $this->section('content'); ?>
 <div class="mx-auto max-w-3xl px-4 py-10 sm:px-6 lg:px-8">
@@ -86,6 +87,7 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
                     <p id="paypal-fx-note" class="mt-2 text-center text-xs text-slate-500 dark:text-slate-400"></p>
 
                     <!-- Advanced Credit & Debit Card payments (hosted card fields) -->
+                    <?php if ($paypalCards): ?>
                     <div id="paypal-card-wrap" class="mt-4 hidden">
                         <div class="relative flex items-center py-2">
                             <div class="flex-grow border-t border-slate-200 dark:border-slate-700"></div>
@@ -117,6 +119,7 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
                             <p class="text-center text-[11px] text-slate-400">Card details are entered in secure fields hosted by PayPal.</p>
                         </div>
                     </div>
+                    <?php endif; ?>
 
                     <div id="paypal-loading" class="mt-4 text-sm text-slate-400">Loading PayPal&hellip;</div>
                     <div id="paypal-error" class="mt-3 hidden rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 dark:border-rose-800/50 dark:bg-rose-900/20 dark:text-rose-200"></div>
@@ -222,8 +225,9 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
 </style>
 <script>
 (function () {
-    if (window.console) { console.log('[cart] PayPal build 2026-06-20-usd loaded'); }
+    if (window.console) { console.log('[cart] PayPal build 2026-06-20-routing loaded'); }
     var INVOICE = <?= (int) $pending['invoice_id'] ?>;
+    var PP_CARDS = <?= $paypalCards ? 'true' : 'false' ?>;
     var BASE = (window.CART_BASE || '/').replace(/\/+$/, '/');
     function u(p) { return BASE.replace(/\/$/, '') + '/' + p.replace(/^\//, ''); }
     // Post/Get through the real front-controller file (index.php) and pass the
@@ -313,7 +317,7 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
                 'client-id': cfg.client_id,
                 'currency': cur,
                 'intent': 'capture',
-                'components': 'buttons,card-fields'
+                'components': PP_CARDS ? 'buttons,card-fields' : 'buttons'
             });
             var s = document.createElement('script');
             s.src = 'https://www.paypal.com/sdk/js?' + params.toString();
@@ -340,7 +344,7 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
             } catch (e) { /* button render is non-fatal */ }
         }
 
-        if (window.paypal.CardFields) {
+        if (PP_CARDS && window.paypal.CardFields) {
             var cardField = window.paypal.CardFields({
                 createOrder: createOrder,
                 onApprove: onApprove,
