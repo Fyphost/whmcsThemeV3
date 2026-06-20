@@ -78,6 +78,14 @@ return static function (Router $router): void {
     // AJAX live pricing for the configurator.
     $router->post('/api/servers/{id}/price', ProductController::class . '@price', [VerifyCsrf::class]);
 
+    // PayPal Advanced (JS SDK) AJAX endpoints. Deliberately namespaced under
+    // /api/* (not /payment/*) and using neutral verbs: some nginx/WAF setups on
+    // WHMCS hosts 404 POSTs to paths containing "order"/"capture" or under
+    // /payment/*. /api/* is the same space the configurator already POSTs to.
+    $router->get('/api/paypal/setup', PaymentController::class . '@paypalClientToken', [RequireAuth::class]);
+    $router->post('/api/paypal/checkout', PaymentController::class . '@paypalOrder', [VerifyCsrf::class, RequireAuth::class]);
+    $router->post('/api/paypal/settle', PaymentController::class . '@paypalCapture', [VerifyCsrf::class, RequireAuth::class]);
+
     // --- Cart ----------------------------------------------------------------
     $router->get('/cart', CartController::class . '@index');
     $router->get('/api/cart', CartController::class . '@summary');
@@ -122,10 +130,8 @@ return static function (Router $router): void {
         $router->get('/paypal/return', PaymentController::class . '@paypalReturn');
         $router->get('/paypal/cancel', PaymentController::class . '@paypalCancel');
         $router->post('/paypal/webhook', PaymentController::class . '@paypalWebhook');
-        // PayPal Advanced (JS SDK: wallet buttons + advanced card fields)
-        $router->get('/paypal/token', PaymentController::class . '@paypalClientToken', [RequireAuth::class]);
-        $router->post('/paypal/order', PaymentController::class . '@paypalOrder', [VerifyCsrf::class, RequireAuth::class]);
-        $router->post('/paypal/capture', PaymentController::class . '@paypalCapture', [VerifyCsrf::class, RequireAuth::class]);
+        // Note: the PayPal JS SDK AJAX endpoints (client token / create / capture)
+        // are registered under /api/paypal/* above, not here.
     });
 
     // --- Admin ---------------------------------------------------------------

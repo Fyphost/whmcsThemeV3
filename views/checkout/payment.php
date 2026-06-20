@@ -254,20 +254,20 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
     }
 
     function createOrder() {
-        return postJson('payment/paypal/order', { invoice_id: INVOICE }).then(function (data) {
+        return postJson('api/paypal/checkout', { invoice_id: INVOICE }).then(function (data) {
             if (!data.success || !data.id) { throw new Error(data.message || 'Could not start PayPal payment'); }
             return data.id;
         });
     }
     function onApprove(data) {
-        return postJson('payment/paypal/capture', { invoice_id: INVOICE, order_id: data.orderID }).then(function (res) {
+        return postJson('api/paypal/settle', { invoice_id: INVOICE, order_id: data.orderID }).then(function (res) {
             if (res.success && res.redirect) { window.location.href = res.redirect; return; }
             throw new Error(res.message || 'We could not confirm your PayPal payment.');
         });
     }
 
     // 1) Fetch the public client-id + a fresh client token, then load the SDK.
-    var tokenUrl = u('payment/paypal/token');
+    var tokenUrl = u('api/paypal/setup');
     fetch(tokenUrl, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
         .then(function (r) {
             return r.text().then(function (text) {
@@ -275,7 +275,7 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
                 catch (e) {
                     var snippet = (text || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
                     if (window.console) { console.error('PayPal token endpoint returned non-JSON', { url: tokenUrl, status: r.status, body: text }); }
-                    throw new Error('HTTP ' + r.status + ' at /payment/paypal/token' + (snippet ? ' \u2014 ' + snippet : ''));
+                    throw new Error('HTTP ' + r.status + ' at /api/paypal/setup' + (snippet ? ' \u2014 ' + snippet : ''));
                 }
             });
         })
