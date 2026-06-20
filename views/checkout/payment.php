@@ -235,13 +235,21 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
     function hideLoading() { if (loadingEl) { loadingEl.classList.add('hidden'); } }
 
     function postJson(path, body) {
-        return fetch(u(path), {
+        var endpoint = u(path);
+        return fetch(endpoint, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': window.CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
             credentials: 'same-origin',
             body: JSON.stringify(body || {})
         }).then(function (r) {
-            return r.json().catch(function () { throw new Error('Unexpected response (HTTP ' + r.status + ')'); });
+            return r.text().then(function (text) {
+                try { return JSON.parse(text); }
+                catch (e) {
+                    var snippet = (text || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+                    if (window.console) { console.error('PayPal endpoint returned non-JSON', { url: endpoint, status: r.status, body: text }); }
+                    throw new Error('HTTP ' + r.status + ' at /' + path + (snippet ? ' \u2014 ' + snippet : ''));
+                }
+            });
         });
     }
 
@@ -259,8 +267,18 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
     }
 
     // 1) Fetch the public client-id + a fresh client token, then load the SDK.
-    fetch(u('payment/paypal/token'), { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
-        .then(function (r) { return r.json(); })
+    var tokenUrl = u('payment/paypal/token');
+    fetch(tokenUrl, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
+        .then(function (r) {
+            return r.text().then(function (text) {
+                try { return JSON.parse(text); }
+                catch (e) {
+                    var snippet = (text || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+                    if (window.console) { console.error('PayPal token endpoint returned non-JSON', { url: tokenUrl, status: r.status, body: text }); }
+                    throw new Error('HTTP ' + r.status + ' at /payment/paypal/token' + (snippet ? ' \u2014 ' + snippet : ''));
+                }
+            });
+        })
         .then(function (cfg) {
             if (!cfg.success) { showError(cfg.message || 'Could not initialise PayPal.'); return; }
             var params = new URLSearchParams({
@@ -276,7 +294,7 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
             s.onerror = function () { showError('Failed to load the PayPal SDK.'); };
             document.head.appendChild(s);
         })
-        .catch(function () { showError('Could not initialise PayPal.'); });
+        .catch(function (err) { showError((err && err.message) ? ('Could not initialise PayPal: ' + err.message) : 'Could not initialise PayPal.'); });
 
     // 2) Render the wallet buttons and the advanced card fields.
     function initPaypal() {
