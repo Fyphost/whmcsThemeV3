@@ -83,6 +83,7 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
 
                     <!-- PayPal smart buttons (wallet / Pay Later) -->
                     <div id="paypal-button-container" class="mt-4"></div>
+                    <p id="paypal-fx-note" class="mt-2 text-center text-xs text-slate-500 dark:text-slate-400"></p>
 
                     <!-- Advanced Credit & Debit Card payments (hosted card fields) -->
                     <div id="paypal-card-wrap" class="mt-4 hidden">
@@ -221,7 +222,7 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
 </style>
 <script>
 (function () {
-    if (window.console) { console.log('[cart] PayPal build 2026-06-20-noreferrer loaded'); }
+    if (window.console) { console.log('[cart] PayPal build 2026-06-20-usd loaded'); }
     var INVOICE = <?= (int) $pending['invoice_id'] ?>;
     var BASE = (window.CART_BASE || '/').replace(/\/+$/, '/');
     function u(p) { return BASE.replace(/\/$/, '') + '/' + p.replace(/^\//, ''); }
@@ -282,7 +283,7 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
     }
 
     // 1) Fetch the public client-id + a fresh client token, then load the SDK.
-    var tokenUrl = routeUrl('/api/paypal/setup');
+    var tokenUrl = routeUrl('/api/paypal/setup') + '&i=' + encodeURIComponent(INVOICE);
     fetch(tokenUrl, { method: 'GET', headers: { 'Accept': 'application/json' }, credentials: 'same-origin', referrerPolicy: 'no-referrer' })
         .then(function (r) {
             return r.text().then(function (text) {
@@ -296,9 +297,21 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
         })
         .then(function (cfg) {
             if (!cfg.success) { showError(cfg.message || 'Could not initialise PayPal.'); return; }
+
+            // Reflect the actual charge currency/amount in the UI (PayPal is
+            // processed in USD even though the invoice is in another currency).
+            var cur = cfg.currency || 'USD';
+            if (cfg.amount) {
+                var amt = Number(cfg.amount).toFixed(2);
+                var cardBtn = document.getElementById('paypal-card-submit');
+                if (cardBtn) { cardBtn.textContent = 'Pay ' + cur + ' ' + amt + ' by card'; }
+                var note = document.getElementById('paypal-fx-note');
+                if (note) { note.textContent = 'Payments via PayPal are processed in ' + cur + ' (' + cur + ' ' + amt + ').'; }
+            }
+
             var params = new URLSearchParams({
                 'client-id': cfg.client_id,
-                'currency': cfg.currency || 'USD',
+                'currency': cur,
                 'intent': 'capture',
                 'components': 'buttons,card-fields'
             });

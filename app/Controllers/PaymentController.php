@@ -173,12 +173,12 @@ final class PaymentController extends Controller
             return $this->redirect('checkout/complete');
         }
 
-        $currency = $this->invoiceCurrency((int) $invoice->userid);
+        $charge = $this->paypalCharge($invoice);
 
         try {
             $order = $this->paypal->createOrder(
-                (float) $invoice->total,
-                $currency['code'],
+                $charge['amount'],
+                $charge['currency'],
                 'INV-' . $invoice->id,
                 url('payment/paypal/return?invoice=' . $invoice->id),
                 url('payment/paypal/cancel?invoice=' . $invoice->id)
@@ -265,13 +265,25 @@ final class PaymentController extends Controller
         }
 
         $client = $this->auth->client();
-        $currency = $this->invoiceCurrency((int) ($client['id'] ?? $this->auth->id()));
+        $currency = $this->paypalCurrencyCode();
+        $amount = null;
+
+        // If the payment page passes the invoice id (i), return the exact USD
+        // amount + currency so the SDK loads in the same currency the order will
+        // be created in (they must match).
+        $invoice = $this->loadOwnedInvoice($request->int('i') ?: $request->int('inv') ?: $request->int('invoice_id'));
+        if ($invoice !== null) {
+            $charge   = $this->paypalCharge($invoice);
+            $currency = $charge['currency'];
+            $amount   = $charge['amount'];
+        }
 
         return $this->json([
             'success'      => true,
             'client_id'    => $this->paypal->clientId(),
             'client_token' => $clientToken,
-            'currency'     => $currency['code'],
+            'currency'     => $currency,
+            'amount'       => $amount,
             'mode'         => $this->paypal->mode(),
         ]);
     }
@@ -290,12 +302,12 @@ final class PaymentController extends Controller
             return $this->json(['success' => false, 'message' => 'This invoice is already paid.'], 409);
         }
 
-        $currency = $this->invoiceCurrency((int) $invoice->userid);
+        $charge = $this->paypalCharge($invoice);
 
         try {
             $order = $this->paypal->createOrder(
-                (float) $invoice->total,
-                $currency['code'],
+                $charge['amount'],
+                $charge['currency'],
                 'INV-' . $invoice->id,
                 url('payment/paypal/return?invoice=' . $invoice->id),
                 url('payment/paypal/cancel?invoice=' . $invoice->id)
@@ -361,10 +373,13 @@ final class PaymentController extends Controller
         }
 
         try {
+            // Settle the WHMCS invoice in its OWN currency (the invoice total),
+            // not the PayPal capture amount which is in the charge currency
+            // (USD). PayPal's record holds the actual USD captured.
             $this->orders->markOrderPaid(
                 (int) $invoice->id,
                 $capture['transaction_id'],
-                $capture['amount'],
+                (float) $invoice->total,
                 $this->paypal->moduleName()
             );
         } catch (Throwable $e) {
@@ -417,6 +432,59 @@ final class PaymentController extends Controller
     private function debugDetail(Throwable $e): string
     {
         return config('app.debug') ? ' (' . $e->getMessage() . ')' : '';
+    }
+
+    /**
+     * Currency PayPal charges in (USD by default).
+     */
+    private function paypalCurrencyCode(): string
+    {
+        $code = strtoupper(trim((string) config('payments.paypal.currency', 'USD')));
+        return $code !== '' ? $code : 'USD';
+    }
+
+    /**
+     * Resolve the amount + currency to charge through PayPal. PayPal is billed
+     * in the configured currency (USD by default); the WHMCS invoice keeps its
+     * native currency and is settled in it. Conversion uses an explicit
+     * fx_rate override when set, otherwise WHMCS exchange rates.
+     *
+     * @return array{amount:float,currency:string}
+     */
+    private function paypalCharge(object $invoice): array
+    {
+        $target = $this->paypalCurrencyCode();
+        $invCur = $this->invoiceCurrency((int) $invoice->userid);
+        $total  = (float) $invoice->total;
+
+        // Already in the target currency - no conversion needed.
+        if (strtoupper((string) ($invCur['code'] ?? '')) === $target) {
+            return ['amount' => round($total, 2), 'currency' => $target];
+        }
+
+        // Explicit manual rate: invoice-currency units per 1 target unit.
+        $fx = (float) config('payments.paypal.fx_rate', 0);
+        if ($fx > 0) {
+            return ['amount' => round($total / $fx, 2), 'currency' => $target];
+        }
+
+        // Auto-convert using WHMCS exchange rates (needs the target currency to
+        // exist in tblcurrencies).
+        $targetId = $this->pricing->currencyIdForCode($target);
+        if ($targetId > 0) {
+            $converted = $this->pricing->convert($total, (int) ($invCur['id'] ?? 0), $targetId);
+            if ($converted > 0) {
+                return ['amount' => $converted, 'currency' => $target];
+            }
+        }
+
+        // Cannot determine a rate: fall back to the invoice currency rather than
+        // charge an incorrect amount. Configure PAYPAL_FX_RATE or add the
+        // currency to WHMCS to enable USD processing.
+        logger('PayPal currency conversion unavailable; charging invoice currency', [
+            'invoice' => $invoice->id, 'from' => $invCur['code'] ?? '', 'target' => $target,
+        ], 'error');
+        return ['amount' => round($total, 2), 'currency' => (string) ($invCur['code'] ?? 'USD')];
     }
 
     /**
