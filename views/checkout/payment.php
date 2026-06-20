@@ -221,6 +221,7 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
 </style>
 <script>
 (function () {
+    if (window.console) { console.log('[cart] PayPal build 2026-06-20-route-via-index loaded'); }
     var INVOICE = <?= (int) $pending['invoice_id'] ?>;
     var BASE = (window.CART_BASE || '/').replace(/\/+$/, '/');
     function u(p) { return BASE.replace(/\/$/, '') + '/' + p.replace(/^\//, ''); }
@@ -251,7 +252,7 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
                 catch (e) {
                     var snippet = (text || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
                     if (window.console) { console.error('PayPal endpoint returned non-JSON', { url: endpoint, status: r.status, body: text }); }
-                    throw new Error('HTTP ' + r.status + ' at ' + route + (snippet ? ' \u2014 ' + snippet : ''));
+                    throw new Error('HTTP ' + r.status + ' at ' + endpoint + (snippet ? ' \u2014 ' + snippet : ''));
                 }
             });
         });
@@ -279,7 +280,7 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
                 catch (e) {
                     var snippet = (text || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
                     if (window.console) { console.error('PayPal token endpoint returned non-JSON', { url: tokenUrl, status: r.status, body: text }); }
-                    throw new Error('HTTP ' + r.status + ' at /api/paypal/setup' + (snippet ? ' \u2014 ' + snippet : ''));
+                    throw new Error('HTTP ' + r.status + ' at ' + tokenUrl + (snippet ? ' \u2014 ' + snippet : ''));
                 }
             });
         })
