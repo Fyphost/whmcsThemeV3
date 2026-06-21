@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 56" role="img" aria-label="UPI">
-  <polygon points="14,12 33,12 22,44 3,44" fill="#E97626"/>
-  <polygon points="33,12 52,12 41,44 22,44" fill="#5BA829"/>
-  <text x="60" y="41" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="34" fill="#1A237E">UPI</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 48" role="img" aria-label="UPI">
+  <polygon points="10,8 26,8 18,40 2,40" fill="#ED752E"/>
+  <polygon points="26,8 42,8 34,40 18,40" fill="#74B53D"/>
+  <text x="50" y="37" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="30" fill="#1A1F71">UPI</text>
 </svg>

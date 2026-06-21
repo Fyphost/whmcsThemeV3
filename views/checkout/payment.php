@@ -13,7 +13,7 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
 // visitor's browser fetches it) and fall back to a bundled local SVG if the
 // CDN is unreachable, so a logo always renders. Pass an empty $cdnName to use
 // the local asset only (for generic, non-brand icons).
-$cdnBase = 'https://cdn.jsdelivr.net/gh/gilbarbara/logos@master/logos/';
+$cdnBase = 'https://cdn.jsdelivr.net/gh/gilbarbara/logos/logos/';
 $payLogo = static function (string $cdnName, string $local, string $alt, string $cls) use ($cdnBase): string {
     $fallback = url('assets/img/pay/' . $local);
     $src = $cdnName === '' ? $fallback : (str_contains($cdnName, '://') ? $cdnName : $cdnBase . $cdnName);
@@ -66,10 +66,10 @@ $payLogo = static function (string $cdnName, string $local, string $alt, string 
                             </span>
                             <span class="min-w-0 flex-1">
                                 <span class="block text-sm font-semibold">Cards</span>
-                                <span class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-                                    <?= $payLogo('visa', 'visa.svg', 'Visa', 'h-4 w-auto object-contain') ?>
-                                    <?= $payLogo('mastercard', 'mastercard.svg', 'Mastercard', 'h-5 w-auto object-contain') ?>
-                                    <?= $payLogo('rupay', 'rupay.svg', 'RuPay', 'h-4 w-auto object-contain') ?>
+                                <span class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                    <span class="inline-flex h-7 w-11 items-center justify-center rounded-md border border-slate-200 bg-white"><?= $payLogo('visa', 'visa.svg', 'Visa', 'max-h-4 max-w-9 object-contain') ?></span>
+                                    <span class="inline-flex h-7 w-11 items-center justify-center rounded-md border border-slate-200 bg-white"><?= $payLogo('mastercard', 'mastercard.svg', 'Mastercard', 'max-h-5 max-w-9 object-contain') ?></span>
+                                    <span class="inline-flex h-7 w-11 items-center justify-center rounded-md border border-slate-200 bg-white"><?= $payLogo('rupay', 'rupay.svg', 'RuPay', 'max-h-4 max-w-9 object-contain') ?></span>
                                 </span>
                             </span>
                             <svg class="h-5 w-5 flex-none text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
