@@ -41,7 +41,6 @@ $year = date('Y');
                 <div>
                     <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400">Account</h4>
                     <ul class="mt-4 space-y-2.5 text-sm text-slate-600 dark:text-slate-300">
-                        <li><a class="transition hover:text-brand-600" href="<?= $this->e(url('sso/whmcs') . '?goto=' . rawurlencode('clientarea.php?action=orders')) ?>">My Orders</a></li>
                         <li><a class="transition hover:text-brand-600" href="<?= $this->e(url('login')) ?>">Sign in</a></li>
                         <li><a class="transition hover:text-brand-600" href="<?= $this->e(url('register')) ?>">Create account</a></li>
                         <li><a class="transition hover:text-brand-600" href="<?= $this->e(url('password/reset')) ?>">Reset password</a></li>

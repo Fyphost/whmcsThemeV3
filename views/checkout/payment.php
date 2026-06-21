@@ -28,78 +28,81 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
 
         <div class="mt-6 space-y-4">
             <?php if (!empty($gateways['razorpay'])): ?>
-                <div class="rounded-2xl border border-slate-200 p-5 dark:border-slate-700">
-                    <div class="font-semibold">Pay with UPI, Cards, Net Banking &amp; Wallets</div>
+                <div class="rounded-2xl border border-slate-200 p-4 dark:border-slate-700 sm:p-5">
+                    <div class="text-sm font-semibold text-slate-700 dark:text-slate-200">Pay with UPI, Cards, Net Banking &amp; Wallets</div>
 
-                    <div class="mt-4 space-y-2.5">
+                    <div class="mt-4 space-y-3">
                         <!-- UPI -->
-                        <button type="button" data-rzp-method="upi" class="rzp-row flex w-full items-center gap-4 rounded-xl border border-slate-200 bg-white px-4 py-3.5 text-left transition hover:border-brand-400 hover:shadow-sm dark:border-slate-700 dark:bg-slate-800">
-                            <span class="flex h-8 w-16 flex-none items-center">
-                                <svg viewBox="0 0 80 32" class="h-6 w-auto"><path d="M4 3h11L9 29H-2z" fill="#FF7300"/><path d="M13 3h11L18 29H7z" fill="#0C8A3E"/><text x="30" y="23" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="19" fill="#0F3CC9">UPI</text></svg>
+                        <button type="button" data-rzp-method="upi" class="flex w-full items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-brand-400 hover:bg-brand-50/40 active:scale-[.995] dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700/40">
+                            <span class="grid h-11 w-11 flex-none place-items-center rounded-lg bg-slate-50 dark:bg-slate-900/50">
+                                <img src="<?= $this->e(url('assets/img/pay/upi.svg')) ?>" alt="UPI" class="h-6 w-auto">
                             </span>
                             <span class="min-w-0 flex-1">
                                 <span class="block text-sm font-semibold">UPI</span>
-                                <span class="block text-[11px] text-slate-400">GPay, PhonePe, Paytm &amp; more</span>
+                                <span class="block text-xs text-slate-400">GPay, PhonePe, Paytm &amp; more</span>
                             </span>
                             <svg class="h-5 w-5 flex-none text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
                         </button>
 
                         <!-- Cards -->
-                        <button type="button" data-rzp-method="card" class="rzp-row flex w-full items-center gap-4 rounded-xl border border-slate-200 bg-white px-4 py-3.5 text-left transition hover:border-brand-400 hover:shadow-sm dark:border-slate-700 dark:bg-slate-800">
-                            <span class="flex h-8 w-16 flex-none items-center gap-1.5">
-                                <span class="text-sm font-extrabold italic leading-none tracking-tight text-[#1A1F71]">VISA</span>
-                                <svg viewBox="0 0 36 24" class="h-5 w-auto" aria-label="Mastercard"><circle cx="15" cy="12" r="8" fill="#EB001B"/><circle cx="23" cy="12" r="8" fill="#F79E1B"/><path d="M19 6.5a8 8 0 000 11 8 8 0 000-11z" fill="#FF5F00"/></svg>
+                        <button type="button" data-rzp-method="card" class="flex w-full items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-brand-400 hover:bg-brand-50/40 active:scale-[.995] dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700/40">
+                            <span class="grid h-11 w-11 flex-none place-items-center rounded-lg bg-slate-50 dark:bg-slate-900/50">
+                                <img src="<?= $this->e(url('assets/img/pay/card.svg')) ?>" alt="Card" class="h-6 w-auto">
                             </span>
                             <span class="min-w-0 flex-1">
                                 <span class="block text-sm font-semibold">Cards</span>
-                                <span class="block text-[11px] text-slate-400">Visa, Mastercard, RuPay · Credit &amp; Debit</span>
+                                <span class="block text-xs text-slate-400">Credit &amp; Debit cards</span>
+                            </span>
+                            <span class="flex flex-none items-center gap-2">
+                                <img src="<?= $this->e(url('assets/img/pay/visa.svg')) ?>" alt="Visa" class="h-3.5 w-auto">
+                                <img src="<?= $this->e(url('assets/img/pay/mastercard.svg')) ?>" alt="Mastercard" class="h-5 w-auto">
+                                <img src="<?= $this->e(url('assets/img/pay/rupay.svg')) ?>" alt="RuPay" class="h-3.5 w-auto">
                             </span>
                             <svg class="h-5 w-5 flex-none text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
                         </button>
 
                         <!-- Net Banking -->
-                        <button type="button" data-rzp-method="netbanking" class="rzp-row flex w-full items-center gap-4 rounded-xl border border-slate-200 bg-white px-4 py-3.5 text-left transition hover:border-brand-400 hover:shadow-sm dark:border-slate-700 dark:bg-slate-800">
-                            <span class="flex h-8 w-16 flex-none items-center justify-center">
-                                <svg class="h-7 w-7 text-[#1f66f1]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 10l9-6 9 6M4 10h16v9H4z"/><path d="M8 14v3M12 14v3M16 14v3"/></svg>
+                        <button type="button" data-rzp-method="netbanking" class="flex w-full items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-brand-400 hover:bg-brand-50/40 active:scale-[.995] dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700/40">
+                            <span class="grid h-11 w-11 flex-none place-items-center rounded-lg bg-slate-50 dark:bg-slate-900/50">
+                                <img src="<?= $this->e(url('assets/img/pay/netbanking.svg')) ?>" alt="Net Banking" class="h-6 w-auto">
                             </span>
                             <span class="min-w-0 flex-1">
                                 <span class="block text-sm font-semibold">Net Banking</span>
-                                <span class="block text-[11px] text-slate-400">All major banks</span>
+                                <span class="block text-xs text-slate-400">All major banks</span>
                             </span>
                             <svg class="h-5 w-5 flex-none text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
                         </button>
 
                         <!-- Wallets -->
-                        <button type="button" data-rzp-method="wallet" class="rzp-row flex w-full items-center gap-4 rounded-xl border border-slate-200 bg-white px-4 py-3.5 text-left transition hover:border-brand-400 hover:shadow-sm dark:border-slate-700 dark:bg-slate-800">
-                            <span class="flex h-8 w-16 flex-none items-center gap-1">
-                                <svg viewBox="0 0 24 24" class="h-5 w-5" aria-label="PhonePe"><rect width="24" height="24" rx="5" fill="#5F259F"/><text x="12" y="16" text-anchor="middle" font-family="Arial" font-size="10" font-weight="700" fill="#fff">Pe</text></svg>
-                                <span class="text-[11px] font-extrabold leading-none"><span class="text-[#00BAF2]">pay</span><span class="text-[#012B72]">tm</span></span>
+                        <button type="button" data-rzp-method="wallet" class="flex w-full items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-brand-400 hover:bg-brand-50/40 active:scale-[.995] dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700/40">
+                            <span class="grid h-11 w-11 flex-none place-items-center rounded-lg bg-slate-50 dark:bg-slate-900/50">
+                                <img src="<?= $this->e(url('assets/img/pay/wallet.svg')) ?>" alt="Wallet" class="h-6 w-auto">
                             </span>
                             <span class="min-w-0 flex-1">
                                 <span class="block text-sm font-semibold">Wallets</span>
-                                <span class="block text-[11px] text-slate-400">Paytm, PhonePe, Mobikwik &amp; more</span>
+                                <span class="block text-xs text-slate-400">Paytm, PhonePe, Mobikwik &amp; more</span>
                             </span>
                             <svg class="h-5 w-5 flex-none text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
                         </button>
                     </div>
 
-                    <button id="pay-razorpay" data-rzp-method="" class="mt-4 w-full rounded-lg bg-brand-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700">
+                    <button id="pay-razorpay" data-rzp-method="" class="mt-4 w-full rounded-xl bg-brand-600 px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-brand-700">
                         Pay <?= $this->e($totalFmt) ?>
                     </button>
                 </div>
             <?php endif; ?>
 
             <?php if (!empty($gateways['paypal'])): ?>
-                <div class="rounded-2xl border border-slate-200 p-5 dark:border-slate-700">
-                    <div class="font-semibold">Pay with PayPal</div>
+                <div class="rounded-2xl border border-slate-200 p-4 dark:border-slate-700 sm:p-5">
+                    <div class="text-sm font-semibold text-slate-700 dark:text-slate-200">Pay with PayPal</div>
                     <a href="<?= $this->e(url('payment/paypal/create?invoice=' . (int) $pending['invoice_id'])) ?>"
-                       class="mt-4 flex w-full items-center gap-4 rounded-xl border border-slate-200 bg-white px-4 py-3.5 text-left transition hover:border-[#0070ba] hover:shadow-sm dark:border-slate-700 dark:bg-slate-800">
-                        <span class="flex h-8 w-16 flex-none items-center">
-                            <span class="text-lg font-extrabold italic leading-none tracking-tight"><span class="text-[#003087]">Pay</span><span class="text-[#009CDE]">Pal</span></span>
+                       class="mt-4 flex w-full items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-[#0070ba] hover:bg-[#0070ba]/5 active:scale-[.995] dark:border-slate-700 dark:bg-slate-800">
+                        <span class="grid h-11 w-11 flex-none place-items-center rounded-lg bg-slate-50 dark:bg-slate-900/50">
+                            <img src="<?= $this->e(url('assets/img/pay/paypal.svg')) ?>" alt="PayPal" class="h-5 w-auto">
                         </span>
                         <span class="min-w-0 flex-1">
                             <span class="block text-sm font-semibold">PayPal</span>
-                            <span class="block text-[11px] text-slate-400">Pay securely with your PayPal account</span>
+                            <span class="block text-xs text-slate-400">Pay securely with your PayPal account</span>
                         </span>
                         <svg class="h-5 w-5 flex-none text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
                     </a>

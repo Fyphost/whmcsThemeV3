@@ -16,10 +16,11 @@ $userCountry = $user_country ?? 'IN';
 $money = static fn (float $a): string => ($cur['prefix'] ?? '') . number_format($a, 2) . ($cur['suffix'] ?? '');
 // Representative free-domain value shown in the upsell, by currency.
 $ccode = strtoupper((string) ($cur['code'] ?? 'USD'));
-$domainValueMap = ['USD' => '12.99', 'INR' => '999', 'EUR' => '11.99', 'GBP' => '9.99', 'AUD' => '18.99', 'CAD' => '17.99', 'AED' => '47', 'SGD' => '17', 'NZD' => '19.99'];
+$domainValueMap = ['USD' => '12.99', 'INR' => '1199', 'EUR' => '11.99', 'GBP' => '9.99', 'AUD' => '18.99', 'CAD' => '17.99', 'AED' => '47', 'SGD' => '17', 'NZD' => '19.99'];
 $dvNum = $domainValueMap[$ccode] ?? '12.99';
-$freeDomainValue = ($cur['prefix'] ?? '') . $dvNum . ($cur['suffix'] ?? '');
+$freeDomainValue = $money((float) $dvNum);
 $zeroPrice = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '') . '/yr';
+$zeroFmt = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '');
 ?>
 <?php $this->section('content'); ?>
 <div class="mx-auto max-w-3xl px-4 pb-36 pt-6 sm:px-6 sm:pt-8">
@@ -114,6 +115,22 @@ $zeroPrice = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '') . '/yr';
             <?php if (in_array($type, ['hosting', 'other'], true)): ?>
             <?php if ($months >= 12): ?>
             <div class="mt-4 rounded-xl border border-slate-200 p-4 dark:border-slate-700" data-domain-box>
+                <?php if (!empty($item['domain'])): ?>
+                <div class="mb-3 flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 dark:border-emerald-800/40 dark:bg-emerald-900/20" data-domain-selected>
+                    <span class="flex min-w-0 items-center gap-2 text-emerald-800 dark:text-emerald-200">
+                        <svg class="h-5 w-5 flex-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
+                        <span class="min-w-0">
+                            <span class="block truncate text-sm font-bold"><?= $this->e((string) $item['domain']) ?></span>
+                            <span class="block text-[11px] opacity-80">Free domain for 1 year · included</span>
+                        </span>
+                    </span>
+                    <button type="button" data-domain-remove class="flex-none rounded-lg border border-emerald-300 px-2.5 py-1 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-700 dark:text-emerald-200">Remove</button>
+                </div>
+                <div class="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300">
+                    <svg class="h-5 w-5 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 010 18M12 3a15 15 0 000 18"/></svg>
+                    Want a different name? Search below
+                </div>
+                <?php else: ?>
                 <div class="mb-3 flex items-start gap-2 rounded-lg bg-emerald-50 p-2.5 text-sm text-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-200">
                     <svg class="mt-0.5 h-5 w-5 flex-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
                     <span><strong>FREE domain for 1 year</strong> is included with this term — search and claim it now, or pick it later.</span>
@@ -122,6 +139,7 @@ $zeroPrice = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '') . '/yr';
                     <svg class="h-5 w-5 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 010 18M12 3a15 15 0 000 18"/></svg>
                     Free domain for 1 year
                 </div>
+                <?php endif; ?>
                 <div class="mt-3 flex gap-2">
                     <div class="relative min-w-0 flex-1">
                         <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
@@ -194,6 +212,21 @@ $zeroPrice = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '') . '/yr';
         </form>
         <dl class="mt-5 space-y-2 text-sm">
             <div class="flex justify-between"><dt class="text-slate-500">Subtotal</dt><dd><?= $this->e($f['items_total'] ?? '') ?></dd></div>
+            <?php foreach ($items as $it): if (!empty($it['domain']) && (int) $it['billing_months'] >= 12): ?>
+                <div class="flex items-start justify-between gap-2">
+                    <dt class="min-w-0">
+                        <span class="flex items-center gap-1.5 font-medium text-emerald-600">
+                            <svg class="h-4 w-4 flex-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 010 18M12 3a15 15 0 000 18"/></svg>
+                            Free domain for 1 year
+                        </span>
+                        <span class="mt-0.5 block break-all text-xs text-slate-400"><?= $this->e((string) $it['domain']) ?></span>
+                    </dt>
+                    <dd class="flex-none whitespace-nowrap text-right">
+                        <span class="text-xs text-slate-400 line-through"><?= $this->e($freeDomainValue) ?></span>
+                        <span class="ml-1 font-semibold text-emerald-600"><?= $this->e($zeroFmt) ?></span>
+                    </dd>
+                </div>
+            <?php endif; endforeach; ?>
             <?php if (($summary['discount_amount'] ?? 0) > 0): ?>
                 <div class="flex justify-between text-emerald-600"><dt>Discount<?= !empty($summary['promo']['code']) ? ' (' . $this->e($summary['promo']['code']) . ')' : '' ?></dt><dd>-<?= $this->e($f['discount'] ?? '') ?></dd></div>
             <?php endif; ?>
@@ -315,6 +348,8 @@ $zeroPrice = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '') . '/yr';
         }
         var laterBtn = card.querySelector('[data-domain-later]');
         if (laterBtn && input) { laterBtn.addEventListener('click', function () { input.value = ''; apply(card); }); }
+        var removeDomainBtn = card.querySelector('[data-domain-remove]');
+        if (removeDomainBtn && input) { removeDomainBtn.addEventListener('click', function () { input.value = ''; apply(card); }); }
     });
 })();
 </script>

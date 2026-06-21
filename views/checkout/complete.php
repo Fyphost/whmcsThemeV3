@@ -9,6 +9,7 @@ use function DedicatedCart\Support\config;
 $this->layout('layouts.app', ['title' => 'Order complete']);
 $cur = $order['currency'] ?? ['prefix' => ''];
 $totalFmt = ($cur['prefix'] ?? '') . number_format((float) ($order['total'] ?? 0), 2) . ($cur['suffix'] ?? '');
+$ordersUrl = url('sso/whmcs') . '?goto=' . rawurlencode('clientarea.php?action=orders');
 ?>
 <?php $this->section('content'); ?>
 <div class="mx-auto max-w-xl px-4 py-16 text-center">
@@ -43,12 +44,29 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) ($order['total'] ?? 0
         </dl>
     </div>
 
-    <div class="mt-8 flex flex-wrap justify-center gap-3">
-        <a href="<?= $this->e(url('sso/whmcs?goto=clientarea.php')) ?>" class="rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700">Go to client area</a>
-        <?php if (!$paid): ?>
-            <a href="<?= $this->e(url('checkout/payment')) ?>" class="rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold dark:border-slate-700">Complete payment</a>
-        <?php endif; ?>
-        <a href="<?= $this->e((string) config('catalog.url', url('/'))) ?>" class="rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold dark:border-slate-700">Order more</a>
-    </div>
+    <?php if ($paid): ?>
+        <!-- SSO to the WHMCS order overview is offered ONLY after a completed payment. -->
+        <div class="mt-8 flex flex-wrap justify-center gap-3">
+            <a href="<?= $this->e($ordersUrl) ?>" class="rounded-xl bg-brand-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-700">View your orders</a>
+            <a href="<?= $this->e((string) config('catalog.url', url('/'))) ?>" class="rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold dark:border-slate-700">Order more</a>
+        </div>
+        <p class="mt-4 text-xs text-slate-400">Taking you to your order overview&hellip;</p>
+    <?php else: ?>
+        <div class="mt-8 flex flex-wrap justify-center gap-3">
+            <a href="<?= $this->e(url('checkout/payment')) ?>" class="rounded-xl bg-brand-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-700">Complete payment</a>
+            <a href="<?= $this->e((string) config('catalog.url', url('/'))) ?>" class="rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold dark:border-slate-700">Order more</a>
+        </div>
+    <?php endif; ?>
 </div>
 <?php $this->endSection(); ?>
+
+<?php if ($paid): ?>
+<?php $this->section('scripts'); ?>
+<script>
+(function () {
+    // After a successful payment, take the customer to their WHMCS order overview.
+    setTimeout(function () { window.location.href = <?= json_encode($ordersUrl) ?>; }, 3500);
+})();
+</script>
+<?php $this->endSection(); ?>
+<?php endif; ?>
