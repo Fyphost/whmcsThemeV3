@@ -16,7 +16,7 @@ $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2)
 $cdnBase = 'https://cdn.jsdelivr.net/gh/gilbarbara/logos@master/logos/';
 $payLogo = static function (string $cdnName, string $local, string $alt, string $cls) use ($cdnBase): string {
     $fallback = url('assets/img/pay/' . $local);
-    $src = $cdnName !== '' ? $cdnBase . $cdnName : $fallback;
+    $src = $cdnName === '' ? $fallback : (str_contains($cdnName, '://') ? $cdnName : $cdnBase . $cdnName);
     $onerr = $cdnName !== ''
         ? ' onerror="this.onerror=null;this.src=\'' . htmlspecialchars($fallback, ENT_QUOTES) . '\'"'
         : '';
@@ -50,7 +50,7 @@ $payLogo = static function (string $cdnName, string $local, string $alt, string 
                         <!-- UPI -->
                         <button type="button" data-rzp-method="upi" class="flex w-full items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-brand-400 hover:bg-brand-50/40 active:scale-[.99] dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700/40 max-sm:border-0 max-sm:shadow-sm">
                             <span class="grid h-11 w-11 flex-none place-items-center rounded-lg bg-white ring-1 ring-slate-100 dark:bg-slate-900/50 dark:ring-slate-700">
-                                <?= $payLogo('upi', 'upi.svg', 'UPI', 'h-6 w-auto max-w-9 object-contain') ?>
+                                <?= $payLogo('https://upload.wikimedia.org/wikipedia/commons/e/e1/UPI-Logo-vector.svg', 'upi.svg', 'UPI', 'h-6 w-auto max-w-9 object-contain') ?>
                             </span>
                             <span class="min-w-0 flex-1">
                                 <span class="block text-sm font-semibold">UPI</span>
@@ -66,12 +66,11 @@ $payLogo = static function (string $cdnName, string $local, string $alt, string 
                             </span>
                             <span class="min-w-0 flex-1">
                                 <span class="block text-sm font-semibold">Cards</span>
-                                <span class="block text-xs text-slate-400">Credit &amp; Debit cards</span>
-                            </span>
-                            <span class="flex flex-none items-center gap-2">
-                                <?= $payLogo('visa', 'visa.svg', 'Visa', 'h-3.5 w-auto') ?>
-                                <?= $payLogo('mastercard', 'mastercard.svg', 'Mastercard', 'h-5 w-auto') ?>
-                                <?= $payLogo('rupay', 'rupay.svg', 'RuPay', 'h-3.5 w-auto') ?>
+                                <span class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                                    <?= $payLogo('visa', 'visa.svg', 'Visa', 'h-4 w-auto object-contain') ?>
+                                    <?= $payLogo('mastercard', 'mastercard.svg', 'Mastercard', 'h-5 w-auto object-contain') ?>
+                                    <?= $payLogo('rupay', 'rupay.svg', 'RuPay', 'h-4 w-auto object-contain') ?>
+                                </span>
                             </span>
                             <svg class="h-5 w-5 flex-none text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
                         </button>
