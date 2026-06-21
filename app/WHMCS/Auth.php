@@ -242,6 +242,40 @@ final class Auth
     }
 
     /**
+     * Generate a WHMCS Single Sign-On URL via the modern CreateSsoToken local
+     * API. This logs the client straight into the client area. The legacy
+     * AutoAuth (dologin.php?email&timestamp&hash) was deprecated in WHMCS 8.x
+     * and no longer auto-logs in, which is why SSO "wasn't logging in".
+     * Returns null when WHMCS isn't booted or the client can't be resolved.
+     */
+    public function ssoUrl(string $destination = 'clientarea:home', string $redirectPath = ''): ?string
+    {
+        $client = $this->client();
+        if ($client === null || !function_exists('localAPI')) {
+            return null;
+        }
+
+        $params = ['client_id' => (int) $client['id']];
+        if ($redirectPath !== '') {
+            $params['destination'] = 'sso:custom-redirect';
+            $params['sso_redirect_path'] = '/' . ltrim($redirectPath, '/');
+        } else {
+            $params['destination'] = $destination;
+        }
+
+        try {
+            $res = localAPI('CreateSsoToken', $params);
+            if (($res['result'] ?? '') === 'success' && !empty($res['redirect_url'])) {
+                return (string) $res['redirect_url'];
+            }
+            logger('WHMCS CreateSsoToken failed', ['response' => $res['message'] ?? ($res['result'] ?? 'unknown')], 'error');
+        } catch (Throwable $e) {
+            logger('WHMCS CreateSsoToken error', ['error' => $e->getMessage()], 'error');
+        }
+        return null;
+    }
+
+    /**
      * Build a signed WHMCS AutoAuth URL that logs the client into the WHMCS
      * client area and optionally redirects to a destination (e.g. invoice).
      *

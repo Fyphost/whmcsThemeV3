@@ -9,7 +9,7 @@ use function DedicatedCart\Support\config;
 $this->layout('layouts.app', ['title' => 'Order complete']);
 $cur = $order['currency'] ?? ['prefix' => ''];
 $totalFmt = ($cur['prefix'] ?? '') . number_format((float) ($order['total'] ?? 0), 2) . ($cur['suffix'] ?? '');
-$ordersUrl = url('sso/whmcs') . '?goto=' . rawurlencode('clientarea.php?action=orders');
+$ordersUrl = url('sso/whmcs');
 ?>
 <?php $this->section('content'); ?>
 <div class="mx-auto max-w-xl px-4 py-16 text-center">

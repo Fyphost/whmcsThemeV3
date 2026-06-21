@@ -177,18 +177,27 @@ final class AuthController extends Controller
      */
     public function ssoToWhmcs(Request $request): Response
     {
-        $goto = $request->string('goto', 'clientarea.php');
-        $url = $this->auth->autoAuthUrl($goto);
+        $goto = $request->string('goto', '');
+
+        // 1) Modern WHMCS SSO (CreateSsoToken) - actually auto-logs the client in.
+        $custom = ($goto !== '' && $goto !== 'clientarea.php') ? $goto : '';
+        $url = $this->auth->ssoUrl('clientarea:home', $custom);
+
+        // 2) Legacy AutoAuth (older WHMCS with AutoAuthKey set).
         if ($url === null) {
-            // AutoAuth not configured (no AutoAuthKey): send the user straight to
-            // the WHMCS page so they can sign in there, rather than bouncing back.
+            $url = $this->auth->autoAuthUrl($goto !== '' ? $goto : 'clientarea.php');
+        }
+
+        // 3) Last resort: send them to the WHMCS client area to sign in.
+        if ($url === null) {
             $base = rtrim((string) \DedicatedCart\Support\config('whmcs.url', ''), '/');
             if ($base !== '') {
-                return Response::redirect($base . '/' . ltrim($goto, '/'));
+                return Response::redirect($base . '/' . ltrim($goto !== '' ? $goto : 'clientarea.php', '/'));
             }
             $this->withError('Single sign-on is not configured. Please sign in to the client area directly.');
             return $this->redirect('cart');
         }
+
         return Response::redirect($url);
     }
 
