@@ -230,6 +230,17 @@ final class CheckoutController extends Controller
         }
 
         // Persist the pending order/invoice for the payment step.
+        $domains = [];
+        foreach (($summary['items'] ?? []) as $it) {
+            if (!empty($it['domain'])) {
+                $domains[] = [
+                    'domain' => (string) $it['domain'],
+                    'free'   => !empty($it['domain_is_free']),
+                    'price'  => (string) ($it['formatted_domain'] ?? ''),
+                ];
+            }
+        }
+
         $this->session->set('pending_order', [
             'order_id'          => $result['order_id'],
             'invoice_id'        => $result['invoice_id'],
@@ -239,6 +250,7 @@ final class CheckoutController extends Controller
             'gateway'           => $gateway,
             'savings'           => $summary['savings_total'] ?? 0,
             'formatted_savings' => $summary['formatted']['savings'] ?? '',
+            'domains'           => $domains,
         ]);
 
         $this->cart->markConverted($result['order_id']);

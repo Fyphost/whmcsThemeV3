@@ -41,6 +41,20 @@ $payLogo = static function (string $cdnName, string $local, string $alt, string 
             </div>
         </div>
 
+        <?php if (!empty($pending['domains'])): ?>
+        <div class="mt-4 space-y-1.5 rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800/50">
+            <?php foreach ($pending['domains'] as $d): ?>
+            <div class="flex items-center justify-between gap-2">
+                <span class="flex min-w-0 items-center gap-1.5 text-slate-600 dark:text-slate-300">
+                    <svg class="h-4 w-4 flex-none text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 010 18M12 3a15 15 0 000 18"/></svg>
+                    <span class="truncate"><?= $this->e((string) $d['domain']) ?></span>
+                </span>
+                <span class="flex-none font-semibold <?= !empty($d['free']) ? 'text-emerald-600' : '' ?>"><?= !empty($d['free']) ? 'Free · 1 yr' : $this->e((string) $d['price']) ?></span>
+            </div>
+            <?php endforeach; ?>
+        </div>
+        <?php endif; ?>
+
         <div class="mt-6 space-y-4">
             <?php if (!empty($gateways['razorpay'])): ?>
                 <div class="rounded-2xl border border-slate-200 p-4 dark:border-slate-700 sm:p-5 max-sm:rounded-none max-sm:border-0 max-sm:p-0">

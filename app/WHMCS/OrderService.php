@@ -220,6 +220,20 @@ final class OrderService
             }
         }
 
+        // Domain registration line (free = 0.00; paid = the registration price).
+        $domainName = (string) ($item['domain'] ?? '');
+        if ($domainName !== '') {
+            $domainPrice = (float) ($item['domain_price'] ?? 0);
+            $isFree = !empty($item['domain_is_free']) || $domainPrice <= 0;
+            $items[] = [
+                'type'        => 'DomainRegister',
+                'relid'       => 0,
+                'description' => 'Domain Registration - ' . $domainName . ' (1 Year)' . ($isFree ? ' - FREE' : ''),
+                'amount'      => $isFree ? 0.0 : round($domainPrice, 2),
+                'taxed'       => $taxed,
+            ];
+        }
+
         return $items;
     }
 

@@ -40,6 +40,9 @@ $ordersUrl = url('sso/whmcs') . '?goto=' . rawurlencode('clientarea.php?action=o
             <div class="flex justify-between"><dt class="text-slate-500">Order number</dt><dd class="font-semibold">#<?= $this->e((string) ($order['order_num'] ?? '')) ?></dd></div>
             <div class="flex justify-between"><dt class="text-slate-500">Invoice</dt><dd class="font-semibold">#<?= (int) ($order['invoice_id'] ?? 0) ?></dd></div>
             <div class="flex justify-between"><dt class="text-slate-500">Total</dt><dd class="font-semibold"><?= $this->e($totalFmt) ?></dd></div>
+            <?php foreach (($order['domains'] ?? []) as $d): ?>
+            <div class="flex justify-between gap-2"><dt class="text-slate-500">Domain</dt><dd class="min-w-0 break-all text-right font-semibold"><?= $this->e((string) $d['domain']) ?> · <span class="<?= !empty($d['free']) ? 'text-emerald-600' : '' ?>"><?= !empty($d['free']) ? 'Free (1 yr)' : $this->e((string) $d['price']) ?></span></dd></div>
+            <?php endforeach; ?>
             <div class="flex justify-between"><dt class="text-slate-500">Status</dt><dd class="font-semibold <?= $paid ? 'text-emerald-600' : 'text-amber-600' ?>"><?= $paid ? 'Paid' : 'Awaiting payment' ?></dd></div>
         </dl>
     </div>

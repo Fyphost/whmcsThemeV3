@@ -39,16 +39,22 @@ $zeroFmt = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '');
             $cycles  = $item['available_cycles'] ?? [];
             $type    = (string) ($item['product_type'] ?? 'other');
             $months  = (int) $item['billing_months'];
-            $fd      = $item['free_domain'] ?? ['enabled' => false, 'tlds' => []];
+            $fd      = $item['free_domain'] ?? ['enabled' => false, 'terms' => [], 'tlds' => []];
             $freeOn  = !empty($fd['enabled']);
-            $eligibleFree = $freeOn && $months >= 12;
+            $eligibleFree = !empty($item['free_domain_eligible']);
+            // First available billing term that qualifies for the free domain
+            // (used to upsell "switch to get it free").
+            $freeTermKey = null; $freeTermLabel = '';
+            foreach ($cycles as $cy) {
+                if (in_array($cy['key'], (array) ($fd['terms'] ?? []), true)) { $freeTermKey = $cy['key']; $freeTermLabel = $cy['label']; break; }
+            }
             // Longest available term = best value, recommended.
             $recKey = null; $recMonths = 0;
             foreach ($cycles as $cy) { if ((int) $cy['months'] > $recMonths) { $recMonths = (int) $cy['months']; $recKey = $cy['key']; } }
             $showRecommend = $recKey !== null && $recKey !== $item['billing_cycle'] && $recMonths > $months;
         ?>
         <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6"
-             data-line="<?= $this->e($lineId) ?>" data-cycle="<?= $this->e($item['billing_cycle']) ?>" data-free-eligible="<?= $months >= 12 ? '1' : '0' ?>" data-months="<?= $months ?>" data-zero="<?= $this->e($zeroPrice) ?>">
+             data-line="<?= $this->e($lineId) ?>" data-cycle="<?= $this->e($item['billing_cycle']) ?>" data-free-eligible="<?= $eligibleFree ? '1' : '0' ?>" data-months="<?= $months ?>" data-zero="<?= $this->e($zeroPrice) ?>" data-cur-prefix="<?= $this->e((string) ($cur['prefix'] ?? '')) ?>" data-cur-suffix="<?= $this->e((string) ($cur['suffix'] ?? '')) ?>" data-domain-default="<?= $this->e($dvNum) ?>">
             <div class="flex items-start justify-between gap-3">
                 <div class="flex items-center gap-3">
                     <span class="grid h-10 w-10 flex-none place-items-center rounded-xl bg-brand-50 text-brand-600 dark:bg-slate-800">
@@ -113,33 +119,49 @@ $zeroFmt = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '');
 
 
             <?php if (in_array($type, ['hosting', 'other'], true)): ?>
-            <?php if ($months >= 12): ?>
+            <?php if ($freeOn && !$eligibleFree && $freeTermKey !== null): ?>
+            <!-- Plan offers a free domain, but the selected term doesn't qualify -> upsell. -->
+            <div class="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-800/30 dark:bg-amber-900/20">
+                <div class="flex items-start gap-2 text-sm text-amber-800 dark:text-amber-200">
+                    <svg class="mt-0.5 h-5 w-5 flex-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M12 9v4m0 4h.01M10.3 3.86l-8 14A1 1 0 003.17 19h17.66a1 1 0 00.87-1.5l-8-14a1 1 0 00-1.74 0z"/></svg>
+                    <span><strong>Want a Free Domain?</strong> Switch to <strong><?= $this->e($freeTermLabel) ?></strong> to get a free domain for 1 year. <button type="button" data-period-option="<?= $this->e($freeTermKey) ?>" class="font-bold underline">Switch now</button></span>
+                </div>
+            </div>
+            <?php else: ?>
+            <!-- Domain box: free (term qualifies) OR paid search (plan has no free domain). -->
             <div class="mt-4 rounded-xl border border-slate-200 p-4 dark:border-slate-700" data-domain-box>
                 <?php if (!empty($item['domain'])): ?>
-                <div class="mb-3 flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 dark:border-emerald-800/40 dark:bg-emerald-900/20" data-domain-selected>
-                    <span class="flex min-w-0 items-center gap-2 text-emerald-800 dark:text-emerald-200">
+                <div class="mb-3 flex items-center justify-between gap-2 rounded-lg border px-3 py-2.5 <?= $eligibleFree ? 'border-emerald-200 bg-emerald-50 dark:border-emerald-800/40 dark:bg-emerald-900/20' : 'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800' ?>" data-domain-selected>
+                    <span class="flex min-w-0 items-center gap-2 <?= $eligibleFree ? 'text-emerald-800 dark:text-emerald-200' : '' ?>">
                         <svg class="h-5 w-5 flex-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
                         <span class="min-w-0">
                             <span class="block truncate text-sm font-bold"><?= $this->e((string) $item['domain']) ?></span>
-                            <span class="block text-[11px] opacity-80">Free domain for 1 year · included</span>
+                            <span class="block text-[11px] opacity-80"><?= $eligibleFree ? 'Free domain for 1 year · included' : ('Domain · 1 year · ' . $this->e((string) ($item['formatted_domain'] ?? ''))) ?></span>
                         </span>
                     </span>
-                    <button type="button" data-domain-remove class="flex-none rounded-lg border border-emerald-300 px-2.5 py-1 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-700 dark:text-emerald-200">Remove</button>
+                    <button type="button" data-domain-remove class="flex-none rounded-lg border px-2.5 py-1 text-xs font-semibold transition <?= $eligibleFree ? 'border-emerald-300 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-700 dark:text-emerald-200' : 'border-slate-300 text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300' ?>">Remove</button>
                 </div>
-                <div class="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300">
-                    <svg class="h-5 w-5 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 010 18M12 3a15 15 0 000 18"/></svg>
-                    Want a different name? Search below
-                </div>
-                <?php else: ?>
+                <?php endif; ?>
+
+                <?php if ($eligibleFree): ?>
+                <?php if (empty($item['domain'])): ?>
                 <div class="mb-3 flex items-start gap-2 rounded-lg bg-emerald-50 p-2.5 text-sm text-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-200">
                     <svg class="mt-0.5 h-5 w-5 flex-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
                     <span><strong>FREE domain for 1 year</strong> is included with this term — search and claim it now, or pick it later.</span>
                 </div>
+                <?php endif; ?>
                 <div class="flex items-center gap-2 font-semibold">
                     <svg class="h-5 w-5 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 010 18M12 3a15 15 0 000 18"/></svg>
-                    Free domain for 1 year
+                    <?= !empty($item['domain']) ? 'Want a different name? Search below' : 'Free domain for 1 year' ?>
                 </div>
+                <?php else: ?>
+                <div class="flex items-center gap-2 font-semibold">
+                    <svg class="h-5 w-5 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 010 18M12 3a15 15 0 000 18"/></svg>
+                    Search your perfect domain
+                </div>
+                <div class="mt-1 text-xs text-slate-400">Add a domain to your order (registered for 1 year).</div>
                 <?php endif; ?>
+
                 <div class="mt-3 flex gap-2">
                     <div class="relative min-w-0 flex-1">
                         <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
@@ -151,14 +173,7 @@ $zeroFmt = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '');
                     <button type="button" data-domain-search class="rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700">Search</button>
                 </div>
                 <div data-domain-result class="mt-3 space-y-2 text-sm"></div>
-                <button type="button" data-domain-later class="mt-2 text-xs font-medium text-slate-400 underline hover:text-brand-600">I'll choose my free domain later</button>
-            </div>
-            <?php else: ?>
-            <div class="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-800/30 dark:bg-amber-900/20">
-                <div class="flex items-start gap-2 text-sm text-amber-800 dark:text-amber-200">
-                    <svg class="mt-0.5 h-5 w-5 flex-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M12 9v4m0 4h.01M10.3 3.86l-8 14A1 1 0 003.17 19h17.66a1 1 0 00.87-1.5l-8-14a1 1 0 00-1.74 0z"/></svg>
-                    <span><strong>Want a Free Domain?</strong> Pick a 12-month+ plan and save <strong><?= $this->e($freeDomainValue) ?></strong>. <button type="button" data-period-option="annually" class="font-bold underline">Switch to yearly</button></span>
-                </div>
+                <button type="button" data-domain-later class="mt-2 text-xs font-medium text-slate-400 underline hover:text-brand-600"><?= $eligibleFree ? "I'll choose my free domain later" : 'Continue without a domain' ?></button>
             </div>
             <?php endif; ?>
             <?php endif; ?>
@@ -211,19 +226,23 @@ $zeroFmt = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '');
             <button type="submit" class="rounded-lg border border-slate-300 px-4 text-sm font-semibold dark:border-slate-700">Apply</button>
         </form>
         <dl class="mt-5 space-y-2 text-sm">
-            <div class="flex justify-between"><dt class="text-slate-500">Subtotal</dt><dd><?= $this->e($f['items_total'] ?? '') ?></dd></div>
-            <?php foreach ($items as $it): if (!empty($it['domain']) && (int) $it['billing_months'] >= 12): ?>
+            <div class="flex justify-between"><dt class="text-slate-500">Subtotal</dt><dd><?= $this->e($f['plans_total'] ?? $f['items_total'] ?? '') ?></dd></div>
+            <?php foreach ($items as $it): if (!empty($it['domain'])): ?>
                 <div class="flex items-start justify-between gap-2">
                     <dt class="min-w-0">
-                        <span class="flex items-center gap-1.5 font-medium text-emerald-600">
+                        <span class="flex items-center gap-1.5 font-medium <?= !empty($it['domain_is_free']) ? 'text-emerald-600' : 'text-slate-600 dark:text-slate-300' ?>">
                             <svg class="h-4 w-4 flex-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 010 18M12 3a15 15 0 000 18"/></svg>
-                            Free domain for 1 year
+                            <?= !empty($it['domain_is_free']) ? 'Free domain for 1 year' : 'Domain · 1 year' ?>
                         </span>
                         <span class="mt-0.5 block break-all text-xs text-slate-400"><?= $this->e((string) $it['domain']) ?></span>
                     </dt>
                     <dd class="flex-none whitespace-nowrap text-right">
-                        <span class="text-xs text-slate-400 line-through"><?= $this->e($freeDomainValue) ?></span>
-                        <span class="ml-1 font-semibold text-emerald-600"><?= $this->e($zeroFmt) ?></span>
+                        <?php if (!empty($it['domain_is_free'])): ?>
+                            <span class="text-xs text-slate-400 line-through"><?= $this->e($freeDomainValue) ?></span>
+                            <span class="ml-1 font-semibold text-emerald-600"><?= $this->e($zeroFmt) ?></span>
+                        <?php else: ?>
+                            <span class="font-semibold"><?= $this->e((string) ($it['formatted_domain'] ?? '')) ?></span>
+                        <?php endif; ?>
                     </dd>
                 </div>
             <?php endif; endforeach; ?>
@@ -233,8 +252,9 @@ $zeroFmt = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '');
             <?php if (($summary['tax_total'] ?? 0) > 0): ?>
                 <div class="flex justify-between"><dt class="text-slate-500"><?= $this->e($summary['tax_name'] ?: 'Tax') ?></dt><dd><?= $this->e($f['tax'] ?? '') ?></dd></div>
             <?php endif; ?>
+            <div class="flex justify-between border-t border-slate-200 pt-2 text-base font-extrabold dark:border-slate-700"><dt>Total due today</dt><dd class="text-brand-600"><?= $this->e($f['total'] ?? '') ?></dd></div>
             <?php if (($summary['savings_total'] ?? 0) > 0): ?>
-                <div class="mt-1 flex justify-between border-t border-dashed border-slate-200 pt-2 font-bold text-emerald-600 dark:border-slate-700"><dt>You save</dt><dd><?= $this->e($f['savings'] ?? '') ?></dd></div>
+                <div class="mt-1 flex justify-between font-bold text-emerald-600"><dt>You save</dt><dd><?= $this->e($f['savings'] ?? '') ?></dd></div>
             <?php endif; ?>
         </dl>
     </div>
@@ -279,7 +299,10 @@ $zeroFmt = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '');
         var payload = { line_id: card.getAttribute('data-line'), config: {} };
         payload.billing_cycle = cycleOverride || card.getAttribute('data-cycle') || '';
         var domain = card.querySelector('[data-domain-input]');
-        if (domain) { payload.domain = domain.value.trim(); }
+        if (domain) {
+            payload.domain = domain.value.trim();
+            payload.domain_price = parseFloat(domain.getAttribute('data-domain-price') || '0') || 0;
+        }
         card.querySelectorAll('[data-config]').forEach(function (el) {
             var cid = el.getAttribute('data-config');
             if (el.tagName === 'SELECT') {
@@ -312,6 +335,16 @@ $zeroFmt = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '');
         var result = card.querySelector('[data-domain-result]');
         var freeEligible = card.getAttribute('data-free-eligible') === '1';
         var zero = card.getAttribute('data-zero') || '0';
+        var curPrefix = card.getAttribute('data-cur-prefix') || '';
+        var curSuffix = card.getAttribute('data-cur-suffix') || '';
+        var domainDefault = parseFloat(card.getAttribute('data-domain-default') || '0') || 0;
+        function money(n){ return curPrefix + (Number(n) || 0).toFixed(2) + curSuffix; }
+        function selectDomain(name, price){
+            if (!input) { return; }
+            input.value = name;
+            input.setAttribute('data-domain-price', String(price || 0));
+            apply(card);
+        }
         if (searchBtn && input && result) {
             var run = function () {
                 var term = input.value.trim();
@@ -320,18 +353,20 @@ $zeroFmt = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '');
                 post('api/domain/search', { term: term, country: country }).then(function (res) {
                     if (!res.ok || !res.body.success) { result.innerHTML = '<span class="text-rose-600">' + esc((res.body && res.body.message) || 'Search failed') + '</span>'; return; }
                     var rows = (res.body.results || []).map(function (r) {
-                        var priceHtml;
+                        var price = 0, priceHtml;
                         if (!r.available) {
                             priceHtml = '<span class="text-slate-400">Taken</span>';
                         } else if (freeEligible) {
-                            // Free domain for 1 year -> show ₹0/yr or $0/yr.
+                            // Free domain for 1 year with this plan/term.
+                            price = 0;
                             priceHtml = '<span class="font-bold text-emerald-600">' + esc(zero) + '</span>';
                         } else {
-                            // Not eligible for free domain yet -> still show ₹0/yr as the price (they'll get it free on yearly+).
-                            priceHtml = '<span class="font-bold text-emerald-600">' + esc(zero) + '</span>';
+                            // Paid registration: use the looked-up price, else the store default.
+                            price = (r.price != null && !isNaN(r.price) && Number(r.price) > 0) ? Number(r.price) : domainDefault;
+                            priceHtml = '<span class="font-bold">' + esc(money(price) + '/yr') + '</span>';
                         }
                         var action = r.available
-                            ? '<button type="button" data-domain-use="' + esc(r.domain) + '" class="ml-3 flex-none rounded-lg bg-brand-600 px-3 py-1 text-xs font-semibold text-white">Select</button>'
+                            ? '<button type="button" data-domain-use="' + esc(r.domain) + '" data-domain-price="' + price + '" class="ml-3 flex-none rounded-lg bg-brand-600 px-3 py-1 text-xs font-semibold text-white">Add</button>'
                             : '';
                         return '<div class="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700">' +
                             '<span class="min-w-0 flex-1 break-all font-medium">' + esc(r.domain) + '</span>' +
@@ -339,7 +374,7 @@ $zeroFmt = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '');
                     }).join('');
                     result.innerHTML = rows || '<span class="text-slate-400">No suggestions.</span>';
                     result.querySelectorAll('[data-domain-use]').forEach(function (b) {
-                        b.addEventListener('click', function () { input.value = b.getAttribute('data-domain-use'); apply(card); });
+                        b.addEventListener('click', function () { selectDomain(b.getAttribute('data-domain-use'), b.getAttribute('data-domain-price')); });
                     });
                 }).catch(function () { result.innerHTML = '<span class="text-rose-600">Network error</span>'; });
             };
@@ -347,9 +382,9 @@ $zeroFmt = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '');
             input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); run(); } });
         }
         var laterBtn = card.querySelector('[data-domain-later]');
-        if (laterBtn && input) { laterBtn.addEventListener('click', function () { input.value = ''; apply(card); }); }
+        if (laterBtn && input) { laterBtn.addEventListener('click', function () { selectDomain('', 0); }); }
         var removeDomainBtn = card.querySelector('[data-domain-remove]');
-        if (removeDomainBtn && input) { removeDomainBtn.addEventListener('click', function () { input.value = ''; apply(card); }); }
+        if (removeDomainBtn && input) { removeDomainBtn.addEventListener('click', function () { selectDomain('', 0); }); }
     });
 })();
 </script>

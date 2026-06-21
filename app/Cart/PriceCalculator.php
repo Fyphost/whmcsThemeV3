@@ -43,6 +43,7 @@ final class PriceCalculator
         $itemsTotal = 0.0;
         $recurringTotal = 0.0;
         $savingsItems = 0.0;
+        $domainsTotal = 0.0;
 
         foreach ($items as $item) {
             $line = $this->priceItem($item, $currencyId);
@@ -54,9 +55,12 @@ final class PriceCalculator
             $itemsTotal += (float) $line['first_payment'];
             $recurringTotal += (float) $line['recurring'] + (float) $line['config_recurring'];
             $savingsItems += (float) ($line['savings_total'] ?? 0);
+            $domainsTotal += (float) ($line['domain_price'] ?? 0);
         }
 
         $itemsTotal = round($itemsTotal, 2);
+        $domainsTotal = round($domainsTotal, 2);
+        $plansTotal = round($itemsTotal - $domainsTotal, 2);
 
         // --- Promotion -------------------------------------------------------
         $promo = null;
@@ -95,6 +99,8 @@ final class PriceCalculator
             'currency'       => $currency,
             'item_count'     => count($lineItems),
             'items_total'    => $itemsTotal,
+            'plans_total'    => $plansTotal,
+            'domains_total'  => $domainsTotal,
             'recurring_total' => round($recurringTotal, 2),
             'promo'          => $promo,
             'promo_message'  => $promoMessage,
@@ -111,6 +117,8 @@ final class PriceCalculator
             'savings_total'  => $savingsTotal,
             'formatted'      => [
                 'items_total' => $this->pricing->format($itemsTotal, $currency),
+                'plans_total' => $this->pricing->format($plansTotal, $currency),
+                'domains_total' => $this->pricing->format($domainsTotal, $currency),
                 'discount'    => $this->pricing->format($discount, $currency),
                 'subtotal'    => $this->pricing->format($subtotal, $currency),
                 'tax'         => $this->pricing->format((float) $tax['total'], $currency),
@@ -152,7 +160,16 @@ final class PriceCalculator
         [$configLines, $configRecurring, $configSetup] =
             $this->priceConfigSelections($item->configSelections, $configGroups, $cycleKey);
 
-        $firstPayment = round($recurring + $setup + $configRecurring + $configSetup, 2);
+        // Free domain follows WHMCS: eligible only when the product enables a
+        // free domain AND the selected billing term is one of its
+        // freedomainpaymentterms. Otherwise a chosen domain is a PAID
+        // registration that is added to the first payment.
+        $fd = $product['free_domain'] ?? ['enabled' => false, 'terms' => [], 'tlds' => []];
+        $domainEligible = !empty($fd['enabled']) && in_array($cycleKey, (array) ($fd['terms'] ?? []), true);
+        $domainName = (string) $item->domain;
+        $domainCharge = ($domainName !== '' && !$domainEligible) ? round((float) $item->domainPrice, 2) : 0.0;
+
+        $firstPayment = round($recurring + $setup + $configRecurring + $configSetup + $domainCharge, 2);
         // Monthly-equivalent of the whole recurring line (term price / months),
         // shown in the UI even on multi-year terms.
         $monthlyEq = round(($recurring + $configRecurring) / $months, 2);
@@ -177,9 +194,13 @@ final class PriceCalculator
             'product_id'           => $item->productId,
             'name'                 => $product['name'],
             'product_type'         => $product['product_type'] ?? 'other',
-            'free_domain'          => $product['free_domain'] ?? ['enabled' => false, 'terms' => [], 'tlds' => []],
+            'free_domain'          => $fd,
+            'free_domain_eligible' => $domainEligible,
             'specs'                => $product['specs'],
-            'domain'               => $item->domain,
+            'domain'               => $domainName,
+            'domain_price'         => $domainCharge,
+            'domain_is_free'       => $domainName !== '' && $domainEligible,
+            'formatted_domain'     => $domainCharge > 0 ? $this->pricing->format($domainCharge, $curr) : '',
             'billing_cycle'        => $cycleKey,
             'billing_cycle_whmcs'  => $this->pricing->whmcsCycleName($cycleKey),
             'billing_cycle_label'  => $cycle['label'],
@@ -201,6 +222,7 @@ final class PriceCalculator
             'formatted_monthly_anchor' => $this->pricing->format($anchorMonthly, $curr),
             'formatted_savings'    => $savingsTotal > 0 ? $this->pricing->format($savingsTotal, $curr) : '',
             'formatted_first'      => $this->pricing->format($firstPayment, $curr),
+            'formatted_first_excl_domain' => $this->pricing->format(round($firstPayment - $domainCharge, 2), $curr),
             'formatted_anchor_first' => $this->pricing->format(round($anchorMonthly * $months, 2), $curr),
         ];
     }
