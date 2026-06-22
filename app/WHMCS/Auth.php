@@ -8,6 +8,7 @@ use DedicatedCart\Core\Session;
 use Throwable;
 use WHMCS\Database\Capsule;
 
+use function DedicatedCart\Support\config;
 use function DedicatedCart\Support\logger;
 
 /**
@@ -251,7 +252,7 @@ final class Auth
     public function ssoUrl(string $destination = 'clientarea:home', string $redirectPath = ''): ?string
     {
         $client = $this->client();
-        if ($client === null || !function_exists('localAPI')) {
+        if ($client === null) {
             return null;
         }
 
@@ -263,16 +264,74 @@ final class Auth
             $params['destination'] = $destination;
         }
 
-        try {
-            $res = localAPI('CreateSsoToken', $params);
-            if (($res['result'] ?? '') === 'success' && !empty($res['redirect_url'])) {
-                return (string) $res['redirect_url'];
+        // 1) WHMCS remote API (includes/api.php) with API credentials.
+        $res = $this->remoteApi('CreateSsoToken', $params);
+        if (($res['result'] ?? '') === 'success' && !empty($res['redirect_url'])) {
+            return (string) $res['redirect_url'];
+        }
+
+        // 2) Local API fallback (only if WHMCS is booted in-process).
+        if (function_exists('localAPI')) {
+            try {
+                $res = localAPI('CreateSsoToken', $params);
+                if (($res['result'] ?? '') === 'success' && !empty($res['redirect_url'])) {
+                    return (string) $res['redirect_url'];
+                }
+                logger('WHMCS CreateSsoToken (local) failed', ['response' => $res['message'] ?? ($res['result'] ?? 'unknown')], 'error');
+            } catch (Throwable $e) {
+                logger('WHMCS CreateSsoToken (local) error', ['error' => $e->getMessage()], 'error');
             }
-            logger('WHMCS CreateSsoToken failed', ['response' => $res['message'] ?? ($res['result'] ?? 'unknown')], 'error');
-        } catch (Throwable $e) {
-            logger('WHMCS CreateSsoToken error', ['error' => $e->getMessage()], 'error');
         }
         return null;
+    }
+
+    /**
+     * Call the WHMCS remote API (includes/api.php) with API credentials.
+     *
+     * @param array<string,mixed> $params
+     * @return array<string,mixed>
+     */
+    private function remoteApi(string $action, array $params): array
+    {
+        $url = (string) config('whmcs.api_url', '');
+        $identifier = (string) config('whmcs.api_identifier', '');
+        $secret = (string) config('whmcs.api_secret', '');
+        if ($url === '' || $identifier === '' || $secret === '') {
+            return [];
+        }
+
+        $payload = array_merge($params, [
+            'action'       => $action,
+            'identifier'   => $identifier,
+            'secret'       => $secret,
+            'responsetype' => 'json',
+        ]);
+
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_POST           => true,
+            CURLOPT_POSTFIELDS     => http_build_query($payload),
+            CURLOPT_TIMEOUT        => 30,
+            CURLOPT_SSL_VERIFYPEER => true,
+        ]);
+        $raw = curl_exec($ch);
+        $error = curl_error($ch);
+        curl_close($ch);
+
+        if ($raw === false) {
+            logger('WHMCS API unreachable', ['action' => $action, 'error' => $error], 'error');
+            return [];
+        }
+        $decoded = json_decode((string) $raw, true);
+        if (!is_array($decoded)) {
+            logger('WHMCS API non-JSON response', ['action' => $action, 'raw' => substr((string) $raw, 0, 300)], 'error');
+            return [];
+        }
+        if (($decoded['result'] ?? '') !== 'success') {
+            logger('WHMCS API error', ['action' => $action, 'message' => $decoded['message'] ?? 'unknown'], 'error');
+        }
+        return $decoded;
     }
 
     /**
