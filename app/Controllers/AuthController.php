@@ -179,9 +179,9 @@ final class AuthController extends Controller
     {
         $goto = $request->string('goto', '');
 
-        // Diagnostic: /sso/whmcs?debug=1 (APP_DEBUG only) shows exactly what the
-        // cart receives from WHMCS, so SSO issues can be pinpointed.
-        if ($request->string('debug') === '1' && \DedicatedCart\Support\config('app.debug')) {
+        // Diagnostic: /sso/whmcs?debug=1 shows exactly what the cart receives
+        // from WHMCS (only the current logged-in client's own data).
+        if ($request->string('debug') === '1') {
             return Response::json([
                 'authenticated'  => $this->auth->check(),
                 'client_id'      => $this->auth->id(),
