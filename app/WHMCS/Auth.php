@@ -317,21 +317,39 @@ final class Auth
         curl_setopt($ch, CURLOPT_TIMEOUT, 30);
         $raw = curl_exec($ch);
         $error = curl_error($ch);
+        $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         curl_close($ch);
 
         if ($raw === false) {
             logger('WHMCS API unreachable', ['action' => $action, 'error' => $error], 'error');
-            return [];
+            return ['_error' => 'curl: ' . $error];
         }
         $decoded = json_decode((string) $raw, true);
         if (!is_array($decoded)) {
-            logger('WHMCS API non-JSON response', ['action' => $action, 'raw' => substr((string) $raw, 0, 300)], 'error');
-            return [];
+            logger('WHMCS API non-JSON response', ['action' => $action, 'status' => $status, 'raw' => substr((string) $raw, 0, 300)], 'error');
+            return ['_error' => 'non-json (HTTP ' . $status . ')', '_raw' => substr((string) $raw, 0, 300)];
         }
         if (($decoded['result'] ?? '') !== 'success') {
-            logger('WHMCS API error', ['action' => $action, 'message' => $decoded['message'] ?? 'unknown'], 'error');
+            logger('WHMCS API error', ['action' => $action, 'status' => $status, 'message' => $decoded['message'] ?? 'unknown'], 'error');
         }
         return $decoded;
+    }
+
+    /**
+     * Debug helper: the raw CreateSsoToken response for the current client.
+     *
+     * @return array<string,mixed>
+     */
+    public function ssoApiRaw(string $destination = 'clientarea:home'): array
+    {
+        $client = $this->client();
+        if ($client === null) {
+            return ['_error' => 'not_authenticated'];
+        }
+        if ((string) config('whmcs.api_url', '') === '') {
+            return ['_error' => 'api_url_not_configured'];
+        }
+        return $this->remoteApi('CreateSsoToken', ['client_id' => (int) $client['id'], 'destination' => $destination]);
     }
 
     /**

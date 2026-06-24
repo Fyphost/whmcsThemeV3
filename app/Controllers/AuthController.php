@@ -189,6 +189,7 @@ final class AuthController extends Controller
                     && \DedicatedCart\Support\config('whmcs.api_identifier', '') !== ''
                     && \DedicatedCart\Support\config('whmcs.api_secret', '') !== '',
                 'api_url'        => \DedicatedCart\Support\config('whmcs.api_url', ''),
+                'api_response'   => $this->auth->ssoApiRaw('clientarea:home'),
                 'sso_url'        => $this->auth->ssoUrl('clientarea:home'),
             ]);
         }
