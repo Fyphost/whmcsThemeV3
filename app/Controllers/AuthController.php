@@ -179,6 +179,20 @@ final class AuthController extends Controller
     {
         $goto = $request->string('goto', '');
 
+        // Diagnostic: /sso/whmcs?debug=1 (APP_DEBUG only) shows exactly what the
+        // cart receives from WHMCS, so SSO issues can be pinpointed.
+        if ($request->string('debug') === '1' && \DedicatedCart\Support\config('app.debug')) {
+            return Response::json([
+                'authenticated'  => $this->auth->check(),
+                'client_id'      => $this->auth->id(),
+                'api_configured' => \DedicatedCart\Support\config('whmcs.api_url', '') !== ''
+                    && \DedicatedCart\Support\config('whmcs.api_identifier', '') !== ''
+                    && \DedicatedCart\Support\config('whmcs.api_secret', '') !== '',
+                'api_url'        => \DedicatedCart\Support\config('whmcs.api_url', ''),
+                'sso_url'        => $this->auth->ssoUrl('clientarea:home'),
+            ]);
+        }
+
         // 1) Modern WHMCS SSO (CreateSsoToken) - actually auto-logs the client in.
         $custom = ($goto !== '' && $goto !== 'clientarea.php') ? $goto : '';
         $url = $this->auth->ssoUrl('clientarea:home', $custom);
