@@ -249,20 +249,14 @@ final class Auth
      * and no longer auto-logs in, which is why SSO "wasn't logging in".
      * Returns null when WHMCS isn't booted or the client can't be resolved.
      */
-    public function ssoUrl(string $destination = 'clientarea:home', string $redirectPath = ''): ?string
+    public function ssoUrl(string $destination = 'clientarea:home', array $extra = []): ?string
     {
         $client = $this->client();
         if ($client === null) {
             return null;
         }
 
-        $params = ['client_id' => (int) $client['id']];
-        if ($redirectPath !== '') {
-            $params['destination'] = 'sso:custom-redirect';
-            $params['sso_redirect_path'] = '/' . ltrim($redirectPath, '/');
-        } else {
-            $params['destination'] = $destination;
-        }
+        $params = array_merge(['client_id' => (int) $client['id'], 'destination' => $destination], $extra);
 
         // 1) In-process local API - no API credentials, IP allowlist, network or
         //    SSL involved. WHMCS is already booted (init.php). CreateSsoToken

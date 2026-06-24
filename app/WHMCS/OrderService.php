@@ -107,6 +107,7 @@ final class OrderService
             'invoice_id' => $invoiceId,
             'order_num'  => $orderNum,
             'total'      => (float) $cart['total'],
+            'service_id' => (int) ($serviceIds[0] ?? 0),
         ];
     }
 

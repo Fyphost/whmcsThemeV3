@@ -196,8 +196,7 @@ final class AuthController extends Controller
         }
 
         // 1) Modern WHMCS SSO (CreateSsoToken) - actually auto-logs the client in.
-        $custom = ($goto !== '' && $goto !== 'clientarea.php') ? $goto : '';
-        $url = $this->auth->ssoUrl('clientarea:home', $custom);
+        $url = $this->auth->ssoUrl('clientarea:home');
 
         // 2) Legacy AutoAuth (older WHMCS with AutoAuthKey set).
         if ($url === null) {

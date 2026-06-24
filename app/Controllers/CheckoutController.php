@@ -251,6 +251,7 @@ final class CheckoutController extends Controller
             'savings'           => $summary['savings_total'] ?? 0,
             'formatted_savings' => $summary['formatted']['savings'] ?? '',
             'domains'           => $domains,
+            'service_id'        => (int) ($result['service_id'] ?? 0),
         ]);
 
         $this->cart->markConverted($result['order_id']);
@@ -308,10 +309,23 @@ final class CheckoutController extends Controller
         }
         $this->session->forget('completed_order');
 
+        $paid = (bool) ($completed['paid'] ?? false);
+
+        // Build the WHMCS SSO auto-login URL for THIS client via the API and send
+        // them to the product they just purchased (falls back to the dashboard).
+        $ssoUrl = null;
+        if ($paid && $this->auth->check()) {
+            $serviceId = (int) ($completed['service_id'] ?? 0);
+            $ssoUrl = $serviceId > 0
+                ? $this->auth->ssoUrl('clientarea:product_details', ['service_id' => $serviceId])
+                : $this->auth->ssoUrl('clientarea:home');
+        }
+
         return $this->render('checkout.complete', [
             'title'    => 'Order complete',
             'order'    => $completed,
-            'paid'     => (bool) ($completed['paid'] ?? false),
+            'paid'     => $paid,
+            'sso_url'  => $ssoUrl,
         ]);
     }
 

@@ -9,7 +9,9 @@ use function DedicatedCart\Support\config;
 $this->layout('layouts.app', ['title' => 'Order complete']);
 $cur = $order['currency'] ?? ['prefix' => ''];
 $totalFmt = ($cur['prefix'] ?? '') . number_format((float) ($order['total'] ?? 0), 2) . ($cur['suffix'] ?? '');
-$ordersUrl = url('sso/whmcs');
+// Server-generated WHMCS auto-login URL (to the purchased product). Falls back
+// to the /sso/whmcs route, which generates one on the fly.
+$ordersUrl = ($sso_url ?? null) ?: url('sso/whmcs');
 ?>
 <?php $this->section('content'); ?>
 <div class="mx-auto max-w-xl px-4 py-16 text-center">
