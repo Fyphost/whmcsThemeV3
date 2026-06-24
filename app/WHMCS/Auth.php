@@ -264,25 +264,46 @@ final class Auth
             $params['destination'] = $destination;
         }
 
-        // 1) WHMCS remote API (includes/api.php) with API credentials.
+        // 1) In-process local API - no API credentials, IP allowlist, network or
+        //    SSL involved. WHMCS is already booted (init.php). CreateSsoToken
+        //    needs an admin context, so run it as the first active admin.
+        if (function_exists('localAPI')) {
+            try {
+                $admin = $this->firstAdminUsername();
+                $res = localAPI('CreateSsoToken', $params, $admin);
+                if (($res['result'] ?? '') === 'success' && !empty($res['redirect_url'])) {
+                    return (string) $res['redirect_url'];
+                }
+                logger('WHMCS CreateSsoToken (local) failed', ['message' => $res['message'] ?? ($res['result'] ?? 'unknown'), 'admin' => $admin], 'error');
+            } catch (Throwable $e) {
+                logger('WHMCS CreateSsoToken (local) error', ['error' => $e->getMessage()], 'error');
+            }
+        }
+
+        // 2) Remote API fallback (uses WHMCS_API_* credentials from .env).
         $res = $this->remoteApi('CreateSsoToken', $params);
         if (($res['result'] ?? '') === 'success' && !empty($res['redirect_url'])) {
             return (string) $res['redirect_url'];
         }
 
-        // 2) Local API fallback (only if WHMCS is booted in-process).
-        if (function_exists('localAPI')) {
-            try {
-                $res = localAPI('CreateSsoToken', $params);
-                if (($res['result'] ?? '') === 'success' && !empty($res['redirect_url'])) {
-                    return (string) $res['redirect_url'];
-                }
-                logger('WHMCS CreateSsoToken (local) failed', ['response' => $res['message'] ?? ($res['result'] ?? 'unknown')], 'error');
-            } catch (Throwable $e) {
-                logger('WHMCS CreateSsoToken (local) error', ['error' => $e->getMessage()], 'error');
-            }
-        }
         return null;
+    }
+
+    /**
+     * First active WHMCS admin username, used as the admin context for
+     * in-process localAPI calls (CreateSsoToken requires admin permissions).
+     */
+    private function firstAdminUsername(): string
+    {
+        try {
+            $username = Capsule::table('tbladmins')
+                ->where('disabled', 0)
+                ->orderBy('id')
+                ->value('username');
+            return (string) ($username ?? '');
+        } catch (Throwable $e) {
+            return '';
+        }
     }
 
     /**

@@ -188,6 +188,7 @@ final class AuthController extends Controller
                 'api_configured' => \DedicatedCart\Support\config('whmcs.api_url', '') !== ''
                     && \DedicatedCart\Support\config('whmcs.api_identifier', '') !== ''
                     && \DedicatedCart\Support\config('whmcs.api_secret', '') !== '',
+                'local_api_available' => function_exists('localAPI'),
                 'api_url'        => \DedicatedCart\Support\config('whmcs.api_url', ''),
                 'api_response'   => $this->auth->ssoApiRaw('clientarea:home'),
                 'sso_url'        => $this->auth->ssoUrl('clientarea:home'),
