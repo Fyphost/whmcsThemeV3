@@ -203,22 +203,34 @@ final class AuthController extends Controller
             ? $this->auth->ssoUrl('clientarea:product_details', ['service_id' => $serviceId])
             : $this->auth->ssoUrl('clientarea:home');
 
-        // 2) Legacy AutoAuth (older WHMCS with AutoAuthKey set).
+        // Legacy AutoAuth (older WHMCS with AutoAuthKey set).
         if ($url === null) {
             $url = $this->auth->autoAuthUrl($goto !== '' ? $goto : 'clientarea.php');
         }
 
-        // 3) Last resort: send them to the WHMCS client area to sign in.
-        if ($url === null) {
-            $base = rtrim((string) \DedicatedCart\Support\config('whmcs.url', ''), '/');
-            if ($base !== '') {
-                return Response::redirect($base . '/' . ltrim($goto !== '' ? $goto : 'clientarea.php', '/'));
-            }
-            $this->withError('Single sign-on is not configured. Please sign in to the client area directly.');
-            return $this->redirect('cart');
+        if ($url !== null) {
+            return Response::redirect($url);
         }
 
-        return Response::redirect($url);
+        // SSO failed - show the EXACT reason on screen instead of bouncing to the
+        // WHMCS login page (which hides the cause).
+        $apiConfigured = \DedicatedCart\Support\config('whmcs.api_url', '') !== ''
+            && \DedicatedCart\Support\config('whmcs.api_identifier', '') !== ''
+            && \DedicatedCart\Support\config('whmcs.api_secret', '') !== '';
+        if (!$apiConfigured) {
+            $reason = 'WHMCS API credentials are not configured. Set WHMCS_API_URL, WHMCS_API_IDENTIFIER and WHMCS_API_SECRET in the cart .env, then restart PHP-FPM.';
+        } else {
+            $raw = $this->auth->ssoApiRaw('clientarea:home');
+            $reason = (string) ($raw['_error'] ?? ($raw['message'] ?? 'The WHMCS API did not return a login token.'));
+        }
+        $clientArea = rtrim((string) \DedicatedCart\Support\config('whmcs.url', ''), '/') . '/clientarea.php';
+        $html = '<!doctype html><meta charset="utf-8"><title>Auto-login unavailable</title>'
+            . '<div style="font-family:system-ui,Segoe UI,sans-serif;max-width:560px;margin:60px auto;padding:28px;border:1px solid #e5e7eb;border-radius:14px">'
+            . '<h2 style="margin:0 0 10px">Auto-login unavailable</h2>'
+            . '<p style="color:#475569;line-height:1.5">' . htmlspecialchars($reason, ENT_QUOTES) . '</p>'
+            . '<p style="margin-top:18px"><a href="' . htmlspecialchars($clientArea, ENT_QUOTES) . '" style="color:#2563eb;font-weight:600;text-decoration:none">Continue to the client area &rarr;</a></p>'
+            . '</div>';
+        return Response::make($html, 200);
     }
 
     /**
