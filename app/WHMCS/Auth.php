@@ -258,46 +258,18 @@ final class Auth
 
         $params = array_merge(['client_id' => (int) $client['id'], 'destination' => $destination], $extra);
 
-        // 1) In-process local API - no API credentials, IP allowlist, network or
-        //    SSL involved. WHMCS is already booted (init.php). CreateSsoToken
-        //    needs an admin context, so run it as the first active admin.
-        if (function_exists('localAPI')) {
-            try {
-                $admin = $this->firstAdminUsername();
-                $res = localAPI('CreateSsoToken', $params, $admin);
-                if (($res['result'] ?? '') === 'success' && !empty($res['redirect_url'])) {
-                    return (string) $res['redirect_url'];
-                }
-                logger('WHMCS CreateSsoToken (local) failed', ['message' => $res['message'] ?? ($res['result'] ?? 'unknown'), 'admin' => $admin], 'error');
-            } catch (Throwable $e) {
-                logger('WHMCS CreateSsoToken (local) error', ['error' => $e->getMessage()], 'error');
-            }
-        }
-
-        // 2) Remote API fallback (uses WHMCS_API_* credentials from .env).
+        // Create the token via the WHMCS REMOTE API (includes/api.php) so it is
+        // stamped with the WHMCS server's OWN clock. An in-process localAPI call
+        // stamps it with THIS server's time; any clock difference between the
+        // cart host and the WHMCS host then makes the token read as "expired"
+        // the instant it is used at oauth/singlesignon.php. The remote API
+        // avoids that (token created and validated on the same machine/clock).
         $res = $this->remoteApi('CreateSsoToken', $params);
         if (($res['result'] ?? '') === 'success' && !empty($res['redirect_url'])) {
             return (string) $res['redirect_url'];
         }
 
         return null;
-    }
-
-    /**
-     * First active WHMCS admin username, used as the admin context for
-     * in-process localAPI calls (CreateSsoToken requires admin permissions).
-     */
-    private function firstAdminUsername(): string
-    {
-        try {
-            $username = Capsule::table('tbladmins')
-                ->where('disabled', 0)
-                ->orderBy('id')
-                ->value('username');
-            return (string) ($username ?? '');
-        } catch (Throwable $e) {
-            return '';
-        }
     }
 
     /**
