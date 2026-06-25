@@ -195,8 +195,13 @@ final class AuthController extends Controller
             ]);
         }
 
-        // 1) Modern WHMCS SSO (CreateSsoToken) - actually auto-logs the client in.
-        $url = $this->auth->ssoUrl('clientarea:home');
+        // 1) Modern WHMCS SSO (CreateSsoToken) - generates a fresh single-use
+        //    token now and 302-redirects to it (so it can't expire/be consumed
+        //    before use). Lands on the purchased product when service_id is given.
+        $serviceId = $request->int('service_id');
+        $url = $serviceId > 0
+            ? $this->auth->ssoUrl('clientarea:product_details', ['service_id' => $serviceId])
+            : $this->auth->ssoUrl('clientarea:home');
 
         // 2) Legacy AutoAuth (older WHMCS with AutoAuthKey set).
         if ($url === null) {

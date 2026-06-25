@@ -9,9 +9,11 @@ use function DedicatedCart\Support\config;
 $this->layout('layouts.app', ['title' => 'Order complete']);
 $cur = $order['currency'] ?? ['prefix' => ''];
 $totalFmt = ($cur['prefix'] ?? '') . number_format((float) ($order['total'] ?? 0), 2) . ($cur['suffix'] ?? '');
-// Server-generated WHMCS auto-login URL (to the purchased product). Falls back
-// to the /sso/whmcs route, which generates one on the fly.
-$ordersUrl = ($sso_url ?? null) ?: url('sso/whmcs');
+// Generate the WHMCS SSO token ON DEMAND via this route (it 302-redirects to a
+// fresh single-use token), passing the purchased service so it lands on the
+// product. Never embed the raw token URL - it is single-use and expires fast.
+$sid = (int) ($order['service_id'] ?? 0);
+$ordersUrl = url('sso/whmcs') . ($sid > 0 ? ('?service_id=' . $sid) : '');
 ?>
 <?php $this->section('content'); ?>
 <div class="mx-auto max-w-xl px-4 py-16 text-center">
