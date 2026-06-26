@@ -23,7 +23,7 @@ final class PricingService
         'semiannually' => ['label' => 'Semi-Annually', 'months' => 6, 'whmcs' => 'Semi-Annually'],
         'annually'     => ['label' => 'Annually', 'months' => 12, 'whmcs' => 'Annually'],
         'biennially'   => ['label' => 'Biennially', 'months' => 24, 'whmcs' => 'Biennially'],
-        'triennially'  => ['label' => 'Triennially', 'months' => 36, 'whmcs' => 'Triennially'],
+        'triennially'  => ['label' => 'Quadrennial', 'months' => 36, 'whmcs' => 'Triennially'],
     ];
 
     /** @var array<int,array<string,mixed>> currency cache */
@@ -191,7 +191,7 @@ final class PricingService
             'semiannually', 'semiannual', '6', '6months'          => 'semiannually',
             'annually', 'annual', 'yearly', '12', '12months', '1year' => 'annually',
             'biennially', 'biennial', '24', '24months', '2year', '2years' => 'biennially',
-            'triennially', 'triennial', '36', '36months', '3year', '3years' => 'triennially',
+            'triennially', 'triennial', 'quadrennial', 'quadrennially', '36', '36months', '3year', '3years' => 'triennially',
             default => '',
         };
     }

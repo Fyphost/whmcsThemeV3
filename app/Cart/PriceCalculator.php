@@ -143,7 +143,7 @@ final class PriceCalculator
         $cycles = $product['pricing']['cycles'] ?? [];
         $cycleKey = $item->billingCycle;
         if ($cycleKey === '' || !isset($cycles[$cycleKey])) {
-            // Default to the longest available term (prefer 36 months / triennial).
+            // Default to the longest available term (prefer 36 months / quadrennial).
             $cycleKey = $this->defaultCycleKey($cycles);
         }
         if ($cycleKey === null || !isset($cycles[$cycleKey])) {
@@ -229,7 +229,7 @@ final class PriceCalculator
 
     /**
      * Choose the default billing cycle: the longest available term, preferring
-     * 36 months (triennially) per business rule, then 24, 12, 6, 3, 1.
+     * 36 months (quadrennial) per business rule, then 24, 12, 6, 3, 1.
      *
      * @param array<string,mixed> $cycles
      */
