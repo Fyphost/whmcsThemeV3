@@ -81,9 +81,9 @@ $payLogo = static function (string $cdnName, string $local, string $alt, string 
                             <span class="min-w-0 flex-1">
                                 <span class="block text-sm font-semibold">Cards</span>
                                 <span class="mt-1.5 flex flex-wrap items-center gap-1.5">
-                                    <span class="inline-flex h-7 w-11 items-center justify-center rounded-md border border-slate-200 bg-white"><?= $payLogo('visa', 'visa.svg', 'Visa', 'max-h-4 max-w-9 object-contain') ?></span>
-                                    <span class="inline-flex h-7 w-11 items-center justify-center rounded-md border border-slate-200 bg-white"><?= $payLogo('mastercard', 'mastercard.svg', 'Mastercard', 'max-h-5 max-w-9 object-contain') ?></span>
-                                    <span class="inline-flex h-7 w-11 items-center justify-center rounded-md border border-slate-200 bg-white"><?= $payLogo('rupay', 'rupay.svg', 'RuPay', 'max-h-4 max-w-9 object-contain') ?></span>
+                                    <span class="inline-flex h-7 w-11 items-center justify-center rounded-md border border-slate-200 bg-white"><img src="https://www.fyphost.com/wp-content/uploads/2025/07/VISA.png" alt="Visa" class="max-h-4 max-w-9 object-contain" loading="lazy"></span>
+                                    <span class="inline-flex h-7 w-11 items-center justify-center rounded-md border border-slate-200 bg-white"><img src="https://www.fyphost.com/wp-content/uploads/2025/07/MC.png" alt="Mastercard" class="max-h-5 max-w-9 object-contain" loading="lazy"></span>
+                                    <span class="inline-flex h-7 w-11 items-center justify-center rounded-md border border-slate-200 bg-white"><img src="https://www.fyphost.com/wp-content/uploads/2025/07/RUPAY.png" alt="RuPay" class="max-h-4 max-w-9 object-contain" loading="lazy"></span>
                                 </span>
                             </span>
                             <svg class="h-5 w-5 flex-none text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>

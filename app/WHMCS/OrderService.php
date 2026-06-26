@@ -373,6 +373,15 @@ final class OrderService
                 logger('InvoicePaid hook failed', ['error' => $e->getMessage()], 'error');
             }
         }
+
+        // Send the WHMCS payment-confirmation email to the client.
+        if (function_exists('sendMessage')) {
+            try {
+                sendMessage('Invoice Payment Confirmation', $invoiceId);
+            } catch (Throwable $e) {
+                logger('Payment confirmation email failed', ['error' => $e->getMessage(), 'invoice' => $invoiceId], 'error');
+            }
+        }
     }
 
     private function clientCurrency(int $clientId): int
@@ -404,6 +413,24 @@ final class OrderService
             ]);
         } catch (Throwable $e) {
             logger('Order hooks failed', ['error' => $e->getMessage()], 'error');
+        }
+
+        // Send the WHMCS transactional emails that the stock order form sends.
+        // sendMessage() is the WHMCS core function for template-based emails.
+        if (!function_exists('sendMessage')) {
+            return;
+        }
+        try {
+            // "New Order" confirmation to the client.
+            sendMessage('New Order Confirmation', $orderId);
+        } catch (Throwable $e) {
+            logger('Order confirmation email failed', ['error' => $e->getMessage(), 'order' => $orderId], 'error');
+        }
+        try {
+            // "Invoice Created" email to the client.
+            sendMessage('Invoice Created', $invoiceId);
+        } catch (Throwable $e) {
+            logger('Invoice created email failed', ['error' => $e->getMessage(), 'invoice' => $invoiceId], 'error');
         }
     }
 }
