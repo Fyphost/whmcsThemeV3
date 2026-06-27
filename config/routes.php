@@ -39,7 +39,7 @@ return static function (Router $router): void {
         $whmcsPath = (string) \DedicatedCart\Support\config('whmcs.path', '');
         return \DedicatedCart\Core\Response::json([
             'app'             => 'dedicated-cart',
-            'build'           => 'cart-2026-06-22-paypal-advanced-cards',
+            'build'           => 'cart-2026-06-21s-rollback-triennially',
             'time'            => date('c'),
             'whmcs_path'      => $whmcsPath,
             'whmcs_init_found' => $whmcsPath !== '' && is_file($whmcsPath . '/init.php'),
@@ -120,9 +120,6 @@ return static function (Router $router): void {
         $router->post('/razorpay/webhook', PaymentController::class . '@razorpayWebhook');
         // PayPal
         $router->get('/paypal/create', PaymentController::class . '@paypalCreate', [RequireAuth::class]);
-        $router->get('/paypal/setup', PaymentController::class . '@paypalSetup', [RequireAuth::class]);
-        $router->post('/paypal/order', PaymentController::class . '@paypalOrder', [VerifyCsrf::class, RequireAuth::class]);
-        $router->post('/paypal/capture', PaymentController::class . '@paypalCapture', [VerifyCsrf::class, RequireAuth::class]);
         $router->get('/paypal/return', PaymentController::class . '@paypalReturn');
         $router->get('/paypal/cancel', PaymentController::class . '@paypalCancel');
         $router->post('/paypal/webhook', PaymentController::class . '@paypalWebhook');

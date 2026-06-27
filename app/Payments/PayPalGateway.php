@@ -41,62 +41,6 @@ final class PayPalGateway implements PaymentGateway
         return $this->clientId !== '' && $this->clientSecret !== '';
     }
 
-    public function clientId(): string
-    {
-        return $this->clientId;
-    }
-
-    public function mode(): string
-    {
-        return $this->mode;
-    }
-
-    /**
-     * Generate a short-lived client token used to bootstrap the PayPal JS SDK
-     * with the advanced credit/debit card fields (hosted fields / card-fields).
-     * Without this token the SDK cannot render the inline card form.
-     */
-    public function generateClientToken(): string
-    {
-        $token = $this->accessToken();
-        $response = $this->request('POST', '/v1/identity/generate-token', [], $token, [
-            'Accept-Language: en_US',
-        ]);
-        if (empty($response['client_token'])) {
-            throw new RuntimeException('PayPal did not return a client token.');
-        }
-        return (string) $response['client_token'];
-    }
-
-    /**
-     * Create a PayPal order for the JS SDK flow (buttons + card fields). Unlike
-     * createOrder() this does not need return/cancel URLs because the buyer is
-     * never redirected away - approval happens inline and we capture via AJAX.
-     *
-     * @return string the PayPal order id
-     */
-    public function createOrderApi(float $amount, string $currency, string $reference): string
-    {
-        $token = $this->accessToken();
-        $payload = [
-            'intent'         => 'CAPTURE',
-            'purchase_units' => [[
-                'reference_id' => $reference,
-                'custom_id'    => $reference,
-                'amount'       => [
-                    'currency_code' => strtoupper($currency),
-                    'value'         => number_format($amount, 2, '.', ''),
-                ],
-            ]],
-        ];
-
-        $response = $this->request('POST', '/v2/checkout/orders', $payload, $token);
-        if (empty($response['id'])) {
-            throw new RuntimeException('PayPal did not return an order id.');
-        }
-        return (string) $response['id'];
-    }
-
     private function apiBase(): string
     {
         return $this->mode === 'sandbox'
@@ -232,19 +176,18 @@ final class PayPalGateway implements PaymentGateway
 
     /**
      * @param array<string,mixed> $body
-     * @param array<int,string>   $extraHeaders
      * @return array<string,mixed>
      */
-    private function request(string $method, string $path, array $body, string $token, array $extraHeaders = []): array
+    private function request(string $method, string $path, array $body, string $token): array
     {
         $ch = curl_init($this->apiBase() . $path);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_CUSTOMREQUEST  => $method,
-            CURLOPT_HTTPHEADER     => array_merge([
+            CURLOPT_HTTPHEADER     => [
                 'Content-Type: application/json',
                 'Authorization: Bearer ' . $token,
-            ], $extraHeaders),
+            ],
             CURLOPT_TIMEOUT        => 30,
             CURLOPT_SSL_VERIFYPEER => true,
         ]);

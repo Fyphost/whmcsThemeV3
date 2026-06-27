@@ -121,61 +121,19 @@ $payLogo = static function (string $cdnName, string $local, string $alt, string 
             <?php endif; ?>
 
             <?php if (!empty($gateways['paypal'])): ?>
-                <div class="rounded-2xl border border-slate-200 p-4 dark:border-slate-700 sm:p-5 max-sm:rounded-none max-sm:border-0 max-sm:p-0" data-paypal-invoice="<?= (int) $pending['invoice_id'] ?>">
-                    <div class="flex items-center gap-2">
-                        <span class="grid h-9 w-9 flex-none place-items-center rounded-lg bg-white ring-1 ring-slate-100 dark:bg-slate-900/50 dark:ring-slate-700">
-                            <?= $payLogo('paypal', 'paypal.svg', 'PayPal', 'h-5 w-auto max-w-9 object-contain') ?>
+                <div class="rounded-2xl border border-slate-200 p-4 dark:border-slate-700 sm:p-5 max-sm:rounded-none max-sm:border-0 max-sm:p-0">
+                    <div class="text-sm font-semibold text-slate-700 dark:text-slate-200">Pay with PayPal</div>
+                    <a href="<?= $this->e(url('payment/paypal/create?invoice=' . (int) $pending['invoice_id'])) ?>"
+                       class="mt-4 flex w-full items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-[#0070ba] hover:bg-[#0070ba]/5 active:scale-[.99] dark:border-slate-700 dark:bg-slate-800 max-sm:border-0 max-sm:shadow-sm">
+                        <span class="grid h-11 w-11 flex-none place-items-center rounded-lg bg-white ring-1 ring-slate-100 dark:bg-slate-900/50 dark:ring-slate-700">
+                            <?= $payLogo('paypal', 'paypal.svg', 'PayPal', 'h-6 w-auto max-w-10 object-contain') ?>
                         </span>
-                        <div class="text-sm font-semibold text-slate-700 dark:text-slate-200">Pay with PayPal or Card</div>
-                    </div>
-
-                    <!-- PayPal smart buttons (PayPal balance / Pay Later / etc.) -->
-                    <div id="paypal-buttons" class="mt-4 min-h-[3rem]"></div>
-
-                    <!-- Advanced credit / debit card fields (no PayPal account needed) -->
-                    <div id="paypal-card-section" class="mt-4 hidden">
-                        <div class="relative my-4 flex items-center gap-3 text-xs text-slate-400">
-                            <span class="h-px flex-1 bg-slate-200 dark:bg-slate-700"></span>
-                            <span>or pay with debit / credit card</span>
-                            <span class="h-px flex-1 bg-slate-200 dark:bg-slate-700"></span>
-                        </div>
-                        <div class="space-y-3">
-                            <div>
-                                <label class="mb-1 block text-xs font-medium text-slate-500">Name on card</label>
-                                <div id="card-name-field" class="paypal-card-input"></div>
-                            </div>
-                            <div>
-                                <label class="mb-1 block text-xs font-medium text-slate-500">Card number</label>
-                                <div id="card-number-field" class="paypal-card-input"></div>
-                            </div>
-                            <div class="grid grid-cols-2 gap-3">
-                                <div>
-                                    <label class="mb-1 block text-xs font-medium text-slate-500">Expiry</label>
-                                    <div id="card-expiry-field" class="paypal-card-input"></div>
-                                </div>
-                                <div>
-                                    <label class="mb-1 block text-xs font-medium text-slate-500">CVV</label>
-                                    <div id="card-cvv-field" class="paypal-card-input"></div>
-                                </div>
-                            </div>
-                        </div>
-                        <button id="paypal-card-submit" type="button"
-                                class="mt-4 w-full rounded-xl bg-slate-900 px-5 py-3.5 text-sm font-semibold text-white shadow-lg transition hover:bg-slate-800 disabled:opacity-60 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white">
-                            Pay <?= $this->e($totalFmt) ?> with card
-                        </button>
-                        <p class="mt-2 flex items-center justify-center gap-1.5 text-center text-xs text-slate-400">
-                            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
-                            Secured by PayPal · your card details never touch our servers
-                        </p>
-                    </div>
-
-                    <!-- Fallback: if the SDK cannot load, hand off to PayPal's hosted page -->
-                    <div id="paypal-fallback" class="mt-4 hidden">
-                        <a href="<?= $this->e(url('payment/paypal/create?invoice=' . (int) $pending['invoice_id'])) ?>"
-                           class="flex w-full items-center justify-center gap-2 rounded-xl border border-[#0070ba] bg-[#0070ba]/5 px-5 py-3.5 text-sm font-semibold text-[#0070ba] transition hover:bg-[#0070ba]/10">
-                            Continue to PayPal
-                        </a>
-                    </div>
+                        <span class="min-w-0 flex-1">
+                            <span class="block text-sm font-semibold">PayPal</span>
+                            <span class="block text-xs text-slate-400">Pay securely with your PayPal account</span>
+                        </span>
+                        <svg class="h-5 w-5 flex-none text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
+                    </a>
                 </div>
             <?php endif; ?>
 
@@ -267,127 +225,6 @@ $payLogo = static function (string $cdnName, string $local, string $alt, string 
     triggers.forEach(function (el) {
         el.addEventListener('click', function () { start(el.getAttribute('data-rzp-method') || ''); });
     });
-})();
-</script>
-<?php endif; ?>
-<?php if (!empty($gateways['paypal'])): ?>
-<style>
-    .paypal-card-input {
-        height: 3rem;
-        border: 1px solid rgb(203 213 225);
-        border-radius: 0.75rem;
-        padding: 0 0.875rem;
-        background: #fff;
-    }
-    .dark .paypal-card-input { border-color: rgb(51 65 85); background: rgb(30 41 59); }
-    .paypal-card-input.pp-invalid { border-color: rgb(239 68 68); }
-    .paypal-card-input.pp-valid { border-color: rgb(16 185 129); }
-</style>
-<script>
-(function () {
-    var wrap = document.querySelector('[data-paypal-invoice]');
-    if (!wrap) { return; }
-    var invoiceId = parseInt(wrap.getAttribute('data-paypal-invoice'), 10);
-    var BASE = window.CART_BASE.replace(/\/+$/, '/');
-    function u(p){ return BASE.replace(/\/$/, '') + '/' + p.replace(/^\//, ''); }
-
-    function showFallback(msg) {
-        var fb = document.getElementById('paypal-fallback');
-        if (fb) { fb.classList.remove('hidden'); }
-        if (msg) { window.cartToast(msg, 'error'); }
-    }
-
-    function jsonFetch(path, body) {
-        return fetch(u(path), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': window.CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
-            credentials: 'same-origin',
-            body: JSON.stringify(body || {})
-        }).then(function (r) {
-            return r.text().then(function (t) {
-                try { return JSON.parse(t); }
-                catch (e) { throw new Error('PayPal service error (HTTP ' + r.status + ')'); }
-            });
-        });
-    }
-
-    // Shared order/approve handlers used by both the buttons and the card form.
-    function createOrder() {
-        return jsonFetch('payment/paypal/order', { invoice_id: invoiceId }).then(function (d) {
-            if (!d.success || !d.id) { throw new Error(d.message || 'Could not start PayPal payment'); }
-            return d.id;
-        });
-    }
-    function onApprove(data) {
-        return jsonFetch('payment/paypal/capture', { invoice_id: invoiceId, order_id: data.orderID }).then(function (d) {
-            if (!d.success) { window.cartToast(d.message || 'Payment could not be confirmed', 'error'); return; }
-            window.location.href = d.redirect || u('checkout/complete');
-        });
-    }
-    function onError(err) {
-        window.cartToast((err && err.message) ? err.message : 'PayPal error. Please try again.', 'error');
-    }
-
-    function initPaypal() {
-        if (!window.paypal) { showFallback('PayPal could not load. Use the button below.'); return; }
-
-        // Smart buttons (PayPal account, Pay Later, etc.)
-        try {
-            window.paypal.Buttons({
-                style: { layout: 'vertical', shape: 'rect', color: 'gold', label: 'paypal', height: 48 },
-                createOrder: createOrder,
-                onApprove: onApprove,
-                onError: onError
-            }).render('#paypal-buttons');
-        } catch (e) { /* buttons optional */ }
-
-        // Advanced credit / debit card fields.
-        if (!window.paypal.CardFields) { return; }
-        var cardField = window.paypal.CardFields({ createOrder: createOrder, onApprove: onApprove, onError: onError });
-        if (!cardField.isEligible()) { return; }
-
-        var section = document.getElementById('paypal-card-section');
-        if (section) { section.classList.remove('hidden'); }
-
-        var styleOpts = { input: { 'font-size': '15px', color: '#0f172a' } };
-        var nameField = cardField.NameField ? cardField.NameField({ style: styleOpts }) : null;
-        var numberField = cardField.NumberField({ style: styleOpts });
-        var expiryField = cardField.ExpiryField({ style: styleOpts });
-        var cvvField = cardField.CVVField({ style: styleOpts });
-
-        if (nameField) { nameField.render('#card-name-field'); }
-        numberField.render('#card-number-field');
-        expiryField.render('#card-expiry-field');
-        cvvField.render('#card-cvv-field');
-
-        var submit = document.getElementById('paypal-card-submit');
-        if (submit) {
-            submit.addEventListener('click', function () {
-                submit.disabled = true;
-                submit.innerHTML = '<span class="spinner"></span>';
-                cardField.submit().catch(function (err) { onError(err); }).then(function () {
-                    submit.disabled = false;
-                    submit.textContent = 'Pay <?= $this->e($totalFmt) ?> with card';
-                });
-            });
-        }
-    }
-
-    // Fetch SDK bootstrap data, then load the PayPal JS SDK with the card-fields component.
-    fetch(u('payment/paypal/setup?invoice=' + invoiceId), {
-        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-        credentials: 'same-origin'
-    }).then(function (r) { return r.json(); }).then(function (cfg) {
-        if (!cfg.success || !cfg.client_id) { showFallback(cfg.message || 'PayPal is unavailable right now.'); return; }
-        var s = document.createElement('script');
-        s.src = 'https://www.paypal.com/sdk/js?client-id=' + encodeURIComponent(cfg.client_id)
-            + '&currency=' + encodeURIComponent(cfg.currency || 'USD')
-            + '&components=buttons,card-fields&intent=capture&enable-funding=paylater,card';
-        s.setAttribute('data-client-token', cfg.client_token || '');
-        s.onload = initPaypal;
-        s.onerror = function () { showFallback('PayPal could not load. Use the button below.'); };
-        document.head.appendChild(s);
-    }).catch(function () { showFallback('PayPal could not load. Use the button below.'); });
 })();
 </script>
 <?php endif; ?>
