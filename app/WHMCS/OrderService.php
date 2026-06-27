@@ -47,6 +47,17 @@ final class OrderService
         try {
             Capsule::connection()->beginTransaction();
 
+            // Keep the WHMCS client's account currency in sync with the order
+            // currency. WHMCS renders invoices AND their emails in the client's
+            // currency, so without this an INR-account client checking out in
+            // USD would receive an invoice/email labelled "INR" for a USD order.
+            if ($currencyId > 0) {
+                Capsule::table('tblclients')
+                    ->where('id', $clientId)
+                    ->where('currency', '!=', $currencyId)
+                    ->update(['currency' => $currencyId]);
+            }
+
             $orderNum = $this->generateOrderNumber();
             $promo = $cart['promo'] ?? null;
 

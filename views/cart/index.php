@@ -349,10 +349,13 @@ $zeroFmt = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '');
             var run = function () {
                 var term = input.value.trim();
                 if (!term) { result.innerHTML = '<span class="text-rose-600">Enter a name to search.</span>'; return; }
-                result.innerHTML = '<span class="text-slate-400">Searching…</span>';
+                result.innerHTML = '<div class="flex items-center gap-2 text-slate-500"><svg class="h-4 w-4 animate-spin text-brand-600" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path></svg><span>Searching domains…</span></div>';
                 post('api/domain/search', { term: term, country: country }).then(function (res) {
                     if (!res.ok || !res.body.success) { result.innerHTML = '<span class="text-rose-600">' + esc((res.body && res.body.message) || 'Search failed') + '</span>'; return; }
-                    var rows = (res.body.results || []).map(function (r) {
+                    var rows = (res.body.results || []).filter(function (r) {
+                        // Exclude .shop domains from suggestions.
+                        return !/\.shop$/i.test(String(r.domain || ''));
+                    }).map(function (r) {
                         var price = 0, priceHtml;
                         if (!r.available) {
                             priceHtml = '<span class="text-slate-400">Taken</span>';

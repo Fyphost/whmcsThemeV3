@@ -213,8 +213,14 @@ final class CheckoutController extends Controller
             return $this->redirect('checkout/billing');
         }
 
-        $gateway = $request->string('gateway', 'razorpay');
         $summary = $this->cart->summary($client);
+
+        // Default the gateway to match the order currency (INR -> Razorpay,
+        // other/USD -> PayPal) so the WHMCS "Invoice Created" email shows the
+        // correct payment method instead of always Razorpay.
+        $currencyCode   = strtoupper((string) ($summary['currency']['code'] ?? ''));
+        $defaultGateway = $currencyCode === 'INR' ? 'razorpay' : 'paypalcheckout';
+        $gateway        = $request->string('gateway', $defaultGateway);
 
         try {
             $result = $this->orders->createOrder(

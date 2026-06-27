@@ -140,6 +140,15 @@ final class View
 
     public function e(?string $value): string
     {
-        return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $value = (string) $value;
+        // Strip terminal control noise that can leak into saved data (e.g. a
+        // WHMCS client field pasted from a terminal): ANSI/CSI escape sequences
+        // and bracketed-paste markers like "[200~" / "[201~" (with or without
+        // the leading ESC byte). These otherwise render as literal text on the
+        // checkout pages.
+        $value = preg_replace('/\x1b\[[0-9;?]*[ -\/]*[@-~]/', '', $value);
+        $value = str_replace(["\x1b", '[200~', '[201~'], '', $value);
+
+        return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 }
