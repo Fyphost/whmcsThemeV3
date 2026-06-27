@@ -184,12 +184,124 @@ final class PaymentController extends Controller
             );
         } catch (Throwable $e) {
             logger('PayPal create failed', ['error' => $e->getMessage()], 'error');
-            $this->withError('Could not start PayPal payment. Please try again.');
+            // Surface the real reason (currency unsupported, auth, etc.) so the
+            // issue is actionable instead of a generic "try again".
+            $this->withError('Could not start PayPal payment: ' . $e->getMessage());
             return $this->redirect('checkout/payment');
         }
 
         $this->session->set('paypal_order_' . $invoice->id, $order['id']);
         return Response::redirect($order['approve_url']);
+    }
+
+    /**
+     * Bootstrap data for the inline PayPal JS SDK (buttons + advanced card
+     * fields). Returns the client id, a short-lived client token and the
+     * invoice currency so the front-end can load the SDK.
+     */
+    public function paypalSetup(Request $request): Response
+    {
+        $invoice = $this->loadOwnedInvoice($request->int('invoice'));
+        if ($invoice === null) {
+            return $this->json(['success' => false, 'message' => 'Invoice not found.'], 404);
+        }
+
+        $currency = $this->invoiceCurrency((int) $invoice->userid);
+
+        try {
+            $clientToken = $this->paypal->generateClientToken();
+        } catch (Throwable $e) {
+            logger('PayPal setup failed', ['error' => $e->getMessage()], 'error');
+            return $this->json(['success' => false, 'message' => 'PayPal setup failed: ' . $e->getMessage()], 502);
+        }
+
+        return $this->json([
+            'success'      => true,
+            'client_id'    => $this->paypal->clientId(),
+            'client_token' => $clientToken,
+            'currency'     => $currency['code'],
+            'mode'         => $this->paypal->mode(),
+            'amount'       => number_format((float) $invoice->total, 2, '.', ''),
+        ]);
+    }
+
+    /**
+     * Create a PayPal order for the inline SDK flow. Returns the order id the
+     * JS SDK uses to render the approval / card-payment experience.
+     */
+    public function paypalOrder(Request $request): Response
+    {
+        $invoice = $this->loadOwnedInvoice($request->int('invoice_id'));
+        if ($invoice === null) {
+            return $this->json(['success' => false, 'message' => 'Invoice not found.'], 404);
+        }
+        if ($invoice->status === 'Paid') {
+            return $this->json(['success' => false, 'message' => 'This invoice is already paid.'], 409);
+        }
+
+        $currency = $this->invoiceCurrency((int) $invoice->userid);
+
+        try {
+            $orderId = $this->paypal->createOrderApi(
+                (float) $invoice->total,
+                $currency['code'],
+                'INV-' . $invoice->id
+            );
+        } catch (Throwable $e) {
+            logger('PayPal order create failed', ['error' => $e->getMessage()], 'error');
+            return $this->json(['success' => false, 'message' => 'Could not start PayPal payment: ' . $e->getMessage()], 502);
+        }
+
+        $this->session->set('paypal_order_' . $invoice->id, $orderId);
+        return $this->json(['success' => true, 'id' => $orderId]);
+    }
+
+    /**
+     * Capture an approved PayPal order (button or card) and mark the WHMCS
+     * invoice paid. Returns the URL to redirect to on success.
+     */
+    public function paypalCapture(Request $request): Response
+    {
+        $invoice = $this->loadOwnedInvoice($request->int('invoice_id'));
+        if ($invoice === null) {
+            return $this->json(['success' => false, 'message' => 'Invoice not found.'], 404);
+        }
+
+        $orderId = $request->string('order_id');
+        if ($orderId === '') {
+            $orderId = (string) $this->session->get('paypal_order_' . $invoice->id, '');
+        }
+        if ($orderId === '') {
+            return $this->json(['success' => false, 'message' => 'Missing PayPal order reference.'], 422);
+        }
+
+        try {
+            $capture = $this->paypal->captureOrder($orderId);
+        } catch (Throwable $e) {
+            logger('PayPal capture failed', ['error' => $e->getMessage()], 'error');
+            return $this->json(['success' => false, 'message' => 'We could not confirm your PayPal payment: ' . $e->getMessage()], 502);
+        }
+
+        if (!$capture['captured']) {
+            return $this->json(['success' => false, 'message' => 'PayPal payment was not completed (status: ' . $capture['status'] . ').'], 402);
+        }
+
+        try {
+            $this->orders->markOrderPaid(
+                (int) $invoice->id,
+                $capture['transaction_id'],
+                $capture['amount'],
+                $this->paypal->moduleName()
+            );
+        } catch (Throwable $e) {
+            logger('PayPal mark paid failed', ['error' => $e->getMessage()], 'error');
+        }
+
+        $this->finaliseSession((int) $invoice->id, $capture['transaction_id']);
+        ActivityLog::record('payment_success', ['gateway' => 'paypal', 'invoice' => $invoice->id], (int) $invoice->userid, session_id(), $request->ip());
+
+        $this->withSuccess('Payment successful!');
+        return $this->json(['success' => true, 'redirect' => url('checkout/complete')]);
     }
 
     public function paypalReturn(Request $request): Response
