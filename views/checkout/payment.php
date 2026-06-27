@@ -8,28 +8,13 @@ use function DedicatedCart\Support\url;
 $this->layout('layouts.app', ['title' => 'Payment']);
 $cur = $pending['currency'] ?? ['prefix' => ''];
 $totalFmt = ($cur['prefix'] ?? '') . number_format((float) $pending['total'], 2) . ($cur['suffix'] ?? '');
-
-// Render a payment-method logo: load the REAL brand logo from a CDN (the
-// visitor's browser fetches it) and fall back to a bundled local SVG if the
-// CDN is unreachable, so a logo always renders. Pass an empty $cdnName to use
-// the local asset only (for generic, non-brand icons).
-$cdnBase = 'https://cdn.jsdelivr.net/gh/gilbarbara/logos/logos/';
-$payLogo = static function (string $cdnName, string $local, string $alt, string $cls) use ($cdnBase): string {
-    $fallback = url('assets/img/pay/' . $local);
-    $src = $cdnName === '' ? $fallback : (str_contains($cdnName, '://') ? $cdnName : $cdnBase . $cdnName);
-    $onerr = $cdnName !== ''
-        ? ' onerror="this.onerror=null;this.src=\'' . htmlspecialchars($fallback, ENT_QUOTES) . '\'"'
-        : '';
-    return '<img src="' . htmlspecialchars($src, ENT_QUOTES) . '"' . $onerr
-        . ' alt="' . htmlspecialchars($alt, ENT_QUOTES) . '" loading="lazy" class="' . htmlspecialchars($cls, ENT_QUOTES) . '">';
-};
 ?>
 <?php $this->section('content'); ?>
 <div class="mx-auto max-w-3xl px-4 py-10 sm:px-6 lg:px-8">
     <h1 class="text-2xl font-extrabold tracking-tight">Checkout</h1>
     <div class="mt-6"><?= $this->partial('checkout.partials.steps', ['step' => 4]) ?></div>
 
-    <div class="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900 max-sm:rounded-none max-sm:border-0 max-sm:bg-transparent max-sm:p-0 max-sm:dark:bg-transparent">
+    <div class="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
         <div class="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
             <div>
                 <div class="text-sm text-slate-500">Order #<?= $this->e((string) $pending['order_num']) ?> · Invoice #<?= (int) $pending['invoice_id'] ?></div>
@@ -41,105 +26,67 @@ $payLogo = static function (string $cdnName, string $local, string $alt, string 
             </div>
         </div>
 
-        <?php if (!empty($pending['domains'])): ?>
-        <div class="mt-4 space-y-1.5 rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800/50">
-            <?php foreach ($pending['domains'] as $d): ?>
-            <div class="flex items-center justify-between gap-2">
-                <span class="flex min-w-0 items-center gap-1.5 text-slate-600 dark:text-slate-300">
-                    <svg class="h-4 w-4 flex-none text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 010 18M12 3a15 15 0 000 18"/></svg>
-                    <span class="truncate"><?= $this->e((string) $d['domain']) ?></span>
-                </span>
-                <span class="flex-none font-semibold <?= !empty($d['free']) ? 'text-emerald-600' : '' ?>"><?= !empty($d['free']) ? 'Free · 1 yr' : $this->e((string) $d['price']) ?></span>
-            </div>
-            <?php endforeach; ?>
-        </div>
-        <?php endif; ?>
-
         <div class="mt-6 space-y-4">
             <?php if (!empty($gateways['razorpay'])): ?>
-                <div class="rounded-2xl border border-slate-200 p-4 dark:border-slate-700 sm:p-5 max-sm:rounded-none max-sm:border-0 max-sm:p-0">
-                    <div class="text-sm font-semibold text-slate-700 dark:text-slate-200">Pay with UPI, Cards, Net Banking &amp; Wallets</div>
-
-                    <div class="mt-4 space-y-3">
+                <div class="rounded-2xl border border-slate-200 p-5 dark:border-slate-700">
+                    <div class="flex items-center justify-between">
+                        <div class="font-semibold">Pay with UPI, Cards, Net Banking &amp; Wallets</div>
+                        <span class="text-xs text-slate-400">Secured by Razorpay</span>
+                    </div>
+                    <div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                         <!-- UPI -->
-                        <button type="button" data-rzp-method="upi" class="flex w-full items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-brand-400 hover:bg-brand-50/40 active:scale-[.99] dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700/40 max-sm:border-0 max-sm:shadow-sm">
-                            <span class="grid h-11 w-11 flex-none place-items-center rounded-lg bg-white ring-1 ring-slate-100 dark:bg-slate-900/50 dark:ring-slate-700">
-                                <?= $payLogo('https://upload.wikimedia.org/wikipedia/commons/e/e1/UPI-Logo-vector.svg', 'upi.svg', 'UPI', 'h-6 w-auto max-w-9 object-contain') ?>
-                            </span>
-                            <span class="min-w-0 flex-1">
-                                <span class="block text-sm font-semibold">UPI</span>
-                                <span class="block text-xs text-slate-400">GPay, PhonePe, Paytm &amp; more</span>
-                            </span>
-                            <svg class="h-5 w-5 flex-none text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
+                        <button type="button" data-rzp-method="upi" class="rzp-tile group flex flex-col items-center gap-2 rounded-xl border border-slate-200 bg-white p-4 text-center transition hover:border-brand-500 hover:shadow-md dark:border-slate-700 dark:bg-slate-800">
+                            <span class="grid h-9 w-14 place-items-center rounded-md bg-slate-900 text-[11px] font-extrabold tracking-wide text-white">UPI</span>
+                            <span class="text-sm font-semibold">UPI</span>
+                            <span class="text-[11px] text-slate-400">GPay · PhonePe · Paytm</span>
                         </button>
-
-                        <!-- Cards -->
-                        <button type="button" data-rzp-method="card" class="flex w-full items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-brand-400 hover:bg-brand-50/40 active:scale-[.99] dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700/40 max-sm:border-0 max-sm:shadow-sm">
-                            <span class="grid h-11 w-11 flex-none place-items-center rounded-lg bg-white ring-1 ring-slate-100 dark:bg-slate-900/50 dark:ring-slate-700">
-                                <?= $payLogo('', 'card.svg', 'Card', 'h-6 w-auto max-w-9 object-contain') ?>
-                            </span>
-                            <span class="min-w-0 flex-1">
-                                <span class="block text-sm font-semibold">Cards</span>
-                                <span class="mt-1.5 flex flex-wrap items-center gap-1.5">
-                                    <span class="inline-flex h-7 w-11 items-center justify-center rounded-md border border-slate-200 bg-white"><img src="https://www.fyphost.com/wp-content/uploads/2025/07/VISA.png" alt="Visa" class="max-h-4 max-w-9 object-contain" loading="lazy"></span>
-                                    <span class="inline-flex h-7 w-11 items-center justify-center rounded-md border border-slate-200 bg-white"><img src="https://www.fyphost.com/wp-content/uploads/2025/07/MC.png" alt="Mastercard" class="max-h-5 max-w-9 object-contain" loading="lazy"></span>
-                                    <span class="inline-flex h-7 w-11 items-center justify-center rounded-md border border-slate-200 bg-white"><img src="https://www.fyphost.com/wp-content/uploads/2025/07/RUPAY.png" alt="RuPay" class="max-h-4 max-w-9 object-contain" loading="lazy"></span>
-                                </span>
-                            </span>
-                            <svg class="h-5 w-5 flex-none text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
-                        </button>
-
                         <!-- Net Banking -->
-                        <button type="button" data-rzp-method="netbanking" class="flex w-full items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-brand-400 hover:bg-brand-50/40 active:scale-[.99] dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700/40 max-sm:border-0 max-sm:shadow-sm">
-                            <span class="grid h-11 w-11 flex-none place-items-center rounded-lg bg-white ring-1 ring-slate-100 dark:bg-slate-900/50 dark:ring-slate-700">
-                                <?= $payLogo('', 'netbanking.svg', 'Net Banking', 'h-6 w-auto max-w-9 object-contain') ?>
-                            </span>
-                            <span class="min-w-0 flex-1">
-                                <span class="block text-sm font-semibold">Net Banking</span>
-                                <span class="block text-xs text-slate-400">All major banks</span>
-                            </span>
-                            <svg class="h-5 w-5 flex-none text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
+                        <button type="button" data-rzp-method="netbanking" class="rzp-tile group flex flex-col items-center gap-2 rounded-xl border border-slate-200 bg-white p-4 text-center transition hover:border-brand-500 hover:shadow-md dark:border-slate-700 dark:bg-slate-800">
+                            <svg class="h-9 w-9 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path d="M3 10l9-6 9 6M4 10h16v9H4z"/><path d="M8 14v3M12 14v3M16 14v3"/></svg>
+                            <span class="text-sm font-semibold">Net Banking</span>
+                            <span class="text-[11px] text-slate-400">All major banks</span>
                         </button>
-
+                        <!-- Cards -->
+                        <button type="button" data-rzp-method="card" class="rzp-tile group flex flex-col items-center gap-2 rounded-xl border border-slate-200 bg-white p-4 text-center transition hover:border-brand-500 hover:shadow-md dark:border-slate-700 dark:bg-slate-800">
+                            <span class="flex items-center gap-1">
+                                <span class="rounded bg-[#1a1f71] px-1.5 py-0.5 text-[9px] font-bold italic text-white">VISA</span>
+                                <span class="rounded bg-[#eb001b] px-1.5 py-0.5 text-[9px] font-bold text-white">MC</span>
+                                <span class="rounded bg-[#0d7a3e] px-1.5 py-0.5 text-[9px] font-bold text-white">RuPay</span>
+                            </span>
+                            <span class="text-sm font-semibold">Cards</span>
+                            <span class="text-[11px] text-slate-400">Credit &amp; Debit</span>
+                        </button>
                         <!-- Wallets -->
-                        <button type="button" data-rzp-method="wallet" class="flex w-full items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-brand-400 hover:bg-brand-50/40 active:scale-[.99] dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700/40 max-sm:border-0 max-sm:shadow-sm">
-                            <span class="grid h-11 w-11 flex-none place-items-center rounded-lg bg-white ring-1 ring-slate-100 dark:bg-slate-900/50 dark:ring-slate-700">
-                                <?= $payLogo('', 'wallet.svg', 'Wallet', 'h-6 w-auto max-w-9 object-contain') ?>
-                            </span>
-                            <span class="min-w-0 flex-1">
-                                <span class="block text-sm font-semibold">Wallets</span>
-                                <span class="block text-xs text-slate-400">Paytm, PhonePe, Mobikwik &amp; more</span>
-                            </span>
-                            <svg class="h-5 w-5 flex-none text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
+                        <button type="button" data-rzp-method="wallet" class="rzp-tile group flex flex-col items-center gap-2 rounded-xl border border-slate-200 bg-white p-4 text-center transition hover:border-brand-500 hover:shadow-md dark:border-slate-700 dark:bg-slate-800">
+                            <svg class="h-9 w-9 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 012-2h12a2 2 0 012 2v2h-4a3 3 0 000 6h4v2a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M21 9v6h-4a3 3 0 010-6z"/></svg>
+                            <span class="text-sm font-semibold">Wallets</span>
+                            <span class="text-[11px] text-slate-400">Paytm · Mobikwik</span>
                         </button>
                     </div>
-
-                    <button id="pay-razorpay" data-rzp-method="" class="mt-5 w-full rounded-xl bg-brand-600 px-5 py-3.5 text-sm font-semibold text-white shadow-lg shadow-brand-600/20 transition hover:bg-brand-700">
+                    <button id="pay-razorpay" data-rzp-method="" class="mt-4 w-full rounded-lg bg-brand-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700">
                         Pay <?= $this->e($totalFmt) ?>
                     </button>
                 </div>
             <?php endif; ?>
 
             <?php if (!empty($gateways['paypal'])): ?>
-                <div class="rounded-2xl border border-slate-200 p-4 dark:border-slate-700 sm:p-5 max-sm:rounded-none max-sm:border-0 max-sm:p-0">
-                    <div class="text-sm font-semibold text-slate-700 dark:text-slate-200">Pay with PayPal</div>
-                    <a href="<?= $this->e(url('payment/paypal/create?invoice=' . (int) $pending['invoice_id'])) ?>"
-                       class="mt-4 flex w-full items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-[#0070ba] hover:bg-[#0070ba]/5 active:scale-[.99] dark:border-slate-700 dark:bg-slate-800 max-sm:border-0 max-sm:shadow-sm">
-                        <span class="grid h-11 w-11 flex-none place-items-center rounded-lg bg-white ring-1 ring-slate-100 dark:bg-slate-900/50 dark:ring-slate-700">
-                            <?= $payLogo('paypal', 'paypal.svg', 'PayPal', 'h-6 w-auto max-w-10 object-contain') ?>
-                        </span>
-                        <span class="min-w-0 flex-1">
-                            <span class="block text-sm font-semibold">PayPal</span>
-                            <span class="block text-xs text-slate-400">Pay securely with your PayPal account</span>
-                        </span>
-                        <svg class="h-5 w-5 flex-none text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
-                    </a>
+                <div class="rounded-xl border border-slate-200 p-5 dark:border-slate-700">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-3">
+                            <span class="grid h-10 w-10 place-items-center rounded-lg bg-[#003087] text-white text-xs font-bold">PP</span>
+                            <div>
+                                <div class="font-semibold">PayPal</div>
+                                <div class="text-xs text-slate-400">PayPal balance · Cards · Subscriptions</div>
+                            </div>
+                        </div>
+                        <a href="<?= $this->e(url('payment/paypal/create?invoice=' . (int) $pending['invoice_id'])) ?>" class="rounded-lg bg-[#003087] px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90">Pay with PayPal</a>
+                    </div>
                 </div>
             <?php endif; ?>
 
             <?php if (empty($gateways['razorpay']) && empty($gateways['paypal'])): ?>
                 <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-800/50 dark:bg-amber-900/20 dark:text-amber-200">
-                    No payment gateway is available for this currency. Please contact support.
+                    No payment gateway is configured. Add Razorpay or PayPal credentials to your .env file.
                 </div>
             <?php endif; ?>
         </div>
