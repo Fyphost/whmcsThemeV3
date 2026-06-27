@@ -39,11 +39,10 @@ return static function (Router $router): void {
         $whmcsPath = (string) \DedicatedCart\Support\config('whmcs.path', '');
         return \DedicatedCart\Core\Response::json([
             'app'             => 'dedicated-cart',
-            'build'           => 'cart-2026-06-21s-rollback-triennially',
+            'build'           => 'cart-refinements-2026-06-19b',
             'time'            => date('c'),
             'whmcs_path'      => $whmcsPath,
             'whmcs_init_found' => $whmcsPath !== '' && is_file($whmcsPath . '/init.php'),
-            'whmcs_api_configured' => \DedicatedCart\Support\config('whmcs.api_url', '') !== '' && \DedicatedCart\Support\config('whmcs.api_identifier', '') !== '' && \DedicatedCart\Support\config('whmcs.api_secret', '') !== '',
             'whmcs_booted'    => class_exists(\WHMCS\Database\Capsule::class),
             'session_active'  => session_status() === PHP_SESSION_ACTIVE,
             'session_name'    => session_name(),
