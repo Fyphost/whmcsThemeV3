@@ -223,7 +223,55 @@ All callbacks and webhooks are signature‑verified before an invoice is marked 
 
 ---
 
-## 10. Schedule the abandoned‑cart worker
+## 10. Configure domain registration
+
+Domain registration is a second order type in the same cart, reusing the same account,
+billing, review and payment steps.
+
+1. **Configuration → System Settings → Domain Pricing** — add every TLD you want to
+   sell and set **Register** (and ideally **Renew**) prices for each term you offer,
+   **in every currency you accept**. A TLD with no configured registration price is
+   treated as "not offered" and is rejected at the cart.
+2. Enable the **ID Protection** addon on the TLDs where you want to offer WHOIS
+   privacy. The cart offers it **free** and pre‑selected wherever it is enabled.
+3. Assign a **registrar module** (Configuration → System Settings → Domain Registrars)
+   so WHMCS can register the domain once the invoice is paid. The cart creates the
+   `tbldomains` record in `Pending`; WHMCS handles the registrar call as usual.
+4. Set your **default nameservers** (Configuration → System Settings → General
+   Settings → Domains) — these are used unless the customer supplies their own.
+5. Confirm the whois/availability endpoint in `.env`:
+
+   ```
+   DOMAIN_API_URL=https://getapi-whois.fyphost.net
+   DOMAIN_API_KEY=
+   ```
+
+Optional tuning:
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `DOMAIN_PRICING_SOURCE` | `api` | `api` reads prices via WHMCS `GetTLDPricing` through in‑process `localAPI()` (recommended). `db` reads `tbldomainpricing`/`tblpricing` directly. |
+| `DOMAIN_FREE_PRIVACY` | `true` | WHOIS privacy is free. Set `false` to charge the WHMCS ID‑protection price (read from Domain Pricing; if it cannot be resolved the addon is withdrawn rather than given away). |
+| `DOMAIN_MAX_PER_REQUEST` | `10` | Max domains verified per request (each costs one whois lookup). |
+| `DOMAIN_MAX_IN_CART` | `20` | Max domain lines per order. |
+| `DOMAIN_LOOKUP_BUDGET_SECONDS` | `45` | Total time one request may spend waiting on whois lookups. |
+
+Premium domains are always rejected: they are priced by the registry, not by your TLD
+price table, so selling one at the standard price would under‑charge by design.
+
+**Test it** with a multi‑domain link — repeat `domain` for each name:
+
+```
+https://cart.domain.com/cart?domain=example.in&domain=example.com&domain=example.online
+```
+
+Availability is checked before anything is added; taken or unsupported names are listed
+on the cart page with the reason. Optional link parameters: `period`, `privacy=0`,
+`ns1`…`ns5`, `currency`.
+
+---
+
+## 11. Schedule the abandoned‑cart worker
 
 Either rely on the WHMCS cron (the `abandoned_cart.php` hook runs every cron pass) or
 add a dedicated cron entry for tighter timing:
@@ -244,7 +292,7 @@ ABANDONED_CART_REMINDER_GAP_HOURS=24
 
 ---
 
-## 11. Access the admin dashboard
+## 12. Access the admin dashboard
 
 Visit `https://cart.domain.com/admin/login` and sign in with a WHMCS **admin**
 account (username must be in `ADMIN_ALLOWED_USERS`). The dashboard provides orders,
@@ -252,7 +300,7 @@ customers, analytics and abandoned‑cart recovery.
 
 ---
 
-## 12. Production checklist
+## 13. Production checklist
 
 - [ ] `APP_ENV=production`, `APP_DEBUG=false`
 - [ ] `APP_KEY` set to a long random value
@@ -274,6 +322,11 @@ customers, analytics and abandoned‑cart recovery.
 | *"Dependencies are not installed"* | Run `composer install` in the cart root. |
 | Products don't appear | Ensure they're **not** hidden/retired in WHMCS and have pricing in your default currency. |
 | Specs blank | Add the `[specs]{...}[/specs]` block to the product description. |
+| *"We do not currently offer .xyz registrations"* | Add the TLD with a **Register** price in Domain Pricing, in the cart's active currency. |
+| Domain prices look wrong or missing | Check every term is priced in **all** currencies, then try `DOMAIN_PRICING_SOURCE=db` (or back to `api`) and compare. |
+| Domain privacy option not shown | Enable the **ID Protection** addon for that TLD in Domain Pricing; some registries don't support it. |
+| Only the last domain in a multi‑domain link is added | The link must repeat the key (`?domain=a&domain=b`), not use `?domain=a,b` inside another parameter. Both repeated and `domain[]=` forms work. |
+| Domain stays *Pending* after payment | Assign a registrar module to the TLD and check WHMCS's automation/cron and order‑accept settings. |
 | SSO not working | Check `SESSION_COOKIE_DOMAIN` is the shared parent domain (leading dot) and AutoAuth/`$api_access_key` is set. |
 | Payment not marked paid | Verify gateway credentials, check `storage/logs/`, confirm webhook secrets. |
 | 419 / page expired | CSRF token expired — refresh the page (cookies must be allowed). |

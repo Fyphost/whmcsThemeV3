@@ -79,6 +79,22 @@ return [
         // Whois/availability API: POST {"domain":"example.com"}.
         'api_url' => rtrim((string) env('DOMAIN_API_URL', 'https://getapi-whois.fyphost.net'), '/'),
         'api_key' => (string) env('DOMAIN_API_KEY', ''),
+
+        // Where TLD pricing is read from:
+        //   api -> WHMCS GetTLDPricing via in-process localAPI (recommended,
+        //          version-stable)
+        //   db  -> direct tbldomainpricing/tblpricing read (fallback)
+        'pricing_source' => strtolower((string) env('DOMAIN_PRICING_SOURCE', 'api')),
+
+        // WHOIS privacy / ID protection is included free of charge. Set to false
+        // to charge the ID-protection price configured in WHMCS instead.
+        'free_privacy' => env('DOMAIN_FREE_PRIVACY', true),
+
+        // Each domain costs one blocking upstream whois lookup, so a single
+        // request is capped both by count and by total time spent waiting.
+        'max_per_request' => (int) env('DOMAIN_MAX_PER_REQUEST', 10),
+        'max_in_cart'     => (int) env('DOMAIN_MAX_IN_CART', 20),
+        'lookup_budget_seconds' => (int) env('DOMAIN_LOOKUP_BUDGET_SECONDS', 45),
     ],
 
     'payments' => [

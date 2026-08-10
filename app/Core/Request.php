@@ -146,6 +146,79 @@ final class Request
     }
 
     /**
+     * Every value supplied for a (possibly repeated) parameter.
+     *
+     * PHP collapses a repeated query parameter into its LAST value only, so
+     * `?domain=a.com&domain=b.com` would normally arrive as just "b.com". The
+     * raw QUERY_STRING is therefore parsed to recover every occurrence, which
+     * lets multi-domain links work in the natural form:
+     *
+     *   /cart?domain=a.com&domain=b.com&domain=c.com
+     *
+     * The bracketed form (`?domain[]=a.com&domain[]=b.com`), a comma-separated
+     * single value, a POSTed array and a JSON array are all accepted too.
+     *
+     * Values are trimmed, empties dropped and duplicates removed while
+     * preserving the original order.
+     *
+     * @return array<int,string>
+     */
+    public function queryList(string $key): array
+    {
+        $values = [];
+
+        // 1. Raw query string - the only place repeated keys survive intact.
+        $raw = (string) ($this->server['QUERY_STRING'] ?? '');
+        if ($raw !== '') {
+            foreach (explode('&', $raw) as $pair) {
+                if ($pair === '') {
+                    continue;
+                }
+                $parts = explode('=', $pair, 2);
+                // Normalise "domain[]" / "domain[2]" down to "domain".
+                $name = (string) preg_replace('/\[[^\]]*\]$/', '', urldecode($parts[0]));
+                if ($name !== $key) {
+                    continue;
+                }
+                // urldecode() also turns "+" into a space, as required.
+                $values[] = isset($parts[1]) ? urldecode($parts[1]) : '';
+            }
+        }
+
+        // 2. Fall back to the parsed input (POST body, JSON payload, or a
+        //    single/array GET value) when the raw string yielded nothing.
+        if ($values === []) {
+            $value = $this->input($key);
+            if (is_array($value)) {
+                foreach ($value as $entry) {
+                    if (is_scalar($entry)) {
+                        $values[] = (string) $entry;
+                    }
+                }
+            } elseif (is_scalar($value)) {
+                $values[] = (string) $value;
+            }
+        }
+
+        // 3. Allow one comma-separated value to carry a list as well.
+        $expanded = [];
+        foreach ($values as $value) {
+            foreach (explode(',', $value) as $piece) {
+                $expanded[] = trim($piece);
+            }
+        }
+
+        $unique = [];
+        foreach ($expanded as $value) {
+            if ($value !== '' && !in_array($value, $unique, true)) {
+                $unique[] = $value;
+            }
+        }
+
+        return $unique;
+    }
+
+    /**
      * @return array<string,mixed>
      */
     public function all(): array

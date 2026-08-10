@@ -45,7 +45,18 @@ $ordersUrl = url('sso/whmcs') . ($sid > 0 ? ('?service_id=' . $sid) : '');
             <div class="flex justify-between"><dt class="text-slate-500">Invoice</dt><dd class="font-semibold">#<?= (int) ($order['invoice_id'] ?? 0) ?></dd></div>
             <div class="flex justify-between"><dt class="text-slate-500">Total</dt><dd class="font-semibold"><?= $this->e($totalFmt) ?></dd></div>
             <?php foreach (($order['domains'] ?? []) as $d): ?>
-            <div class="flex justify-between gap-2"><dt class="text-slate-500">Domain</dt><dd class="min-w-0 break-all text-right font-semibold"><?= $this->e((string) $d['domain']) ?> · <span class="<?= !empty($d['free']) ? 'text-emerald-600' : '' ?>"><?= !empty($d['free']) ? 'Free (1 yr)' : $this->e((string) $d['price']) ?></span></dd></div>
+            <div class="flex justify-between gap-2">
+                <dt class="text-slate-500">Domain</dt>
+                <dd class="min-w-0 break-all text-right font-semibold">
+                    <?= $this->e((string) $d['domain']) ?>
+                    · <span class="<?= !empty($d['free']) ? 'text-emerald-600' : '' ?>"><?= !empty($d['free']) ? 'Free (1 yr)' : $this->e((string) $d['price']) ?></span>
+                    <?php if (!empty($d['registered'])): ?>
+                        <span class="block text-xs font-normal text-slate-400">
+                            Registration · <?= $this->e((string) ($d['period'] ?? '1 Year')) ?><?= !empty($d['privacy']) ? ' · privacy included' : '' ?>
+                        </span>
+                    <?php endif; ?>
+                </dd>
+            </div>
             <?php endforeach; ?>
             <div class="flex justify-between"><dt class="text-slate-500">Status</dt><dd class="font-semibold <?= $paid ? 'text-emerald-600' : 'text-amber-600' ?>"><?= $paid ? 'Paid' : 'Awaiting payment' ?></dd></div>
         </dl>

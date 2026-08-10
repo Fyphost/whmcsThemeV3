@@ -28,6 +28,13 @@ use function DedicatedCart\Support\logger;
  */
 final class OrderService
 {
+    /** @var array<string,array<int,string>> table => column names (schema cache) */
+    private array $columnCache = [];
+
+    public function __construct(private DomainPricingService $domainPricing)
+    {
+    }
+
     /**
      * @param array<string,mixed> $cart
      * @param array<string,mixed> $meta  Extra context (ip, gateway, notes).
@@ -83,9 +90,52 @@ final class OrderService
             ]);
 
             $serviceIds = [];
+            $domainIds = [];
             $invoiceItems = [];
+            $domainMeta = [];
+            $orderNameservers = [];
+            $registrantContactId = 0;
 
             foreach ($cart['items'] as $item) {
+                // Standalone domain registration -> tbldomains, not tblhosting.
+                if (($item['type'] ?? 'product') === 'domain') {
+                    // A custom registrant contact is created once and shared by
+                    // every domain on the order (WHMCS scopes the contact to the
+                    // order, not to individual domains).
+                    if ($registrantContactId === 0
+                        && empty($item['use_billing_contact'])
+                        && !empty($item['registrant_contact'])) {
+                        $registrantContactId = $this->createRegistrantContact(
+                            $clientId,
+                            (array) $item['registrant_contact']
+                        );
+                    }
+
+                    $domainId = $this->createDomain($clientId, $orderId, $item, $gateway, $today);
+                    $domainIds[] = $domainId;
+
+                    $invoiceItems = array_merge(
+                        $invoiceItems,
+                        $this->buildInvoiceItemsForDomain($domainId, $item)
+                    );
+
+                    $nameservers = array_values(array_filter((array) ($item['nameservers'] ?? [])));
+                    if ($orderNameservers === [] && $nameservers !== []) {
+                        $orderNameservers = $nameservers;
+                    }
+
+                    $domainMeta[] = [
+                        'id'                  => $domainId,
+                        'domain'              => (string) ($item['domain'] ?? ''),
+                        'registration_period' => (int) ($item['registration_period'] ?? 1),
+                        'idprotection'        => !empty($item['id_protection']['requested']),
+                        'nameserver_mode'     => (string) ($item['nameserver_mode'] ?? 'default'),
+                        'nameservers'         => $nameservers,
+                        'use_billing_contact' => !empty($item['use_billing_contact']),
+                    ];
+                    continue;
+                }
+
                 $serviceId = $this->createService($clientId, $orderId, $item, $gateway, $today);
                 $serviceIds[] = $serviceId;
 
@@ -97,7 +147,25 @@ final class OrderService
 
             $invoiceId = $this->createInvoice($clientId, $cart, $gateway, $invoiceItems, $today);
 
-            Capsule::table('tblorders')->where('id', $orderId)->update(['invoiceid' => $invoiceId]);
+            $orderUpdate = ['invoiceid' => $invoiceId];
+
+            if ($domainMeta !== []) {
+                // tblorders.nameservers is a single order-level set in WHMCS, so
+                // the custom set is mirrored there for native compatibility while
+                // the full per-domain settings live in orderdata (read by hooks).
+                if ($orderNameservers !== []) {
+                    $orderUpdate['nameservers'] = serialize($this->nameserverMap($orderNameservers));
+                }
+                if ($registrantContactId > 0) {
+                    $orderUpdate['contactid'] = $registrantContactId;
+                }
+                $orderUpdate['orderdata'] = json_encode(
+                    ['source' => 'dedicated-cart', 'domains' => $domainMeta],
+                    JSON_UNESCAPED_SLASHES
+                );
+            }
+
+            Capsule::table('tblorders')->where('id', $orderId)->update($orderUpdate);
 
             // Persist promo usage count if a promotion was applied.
             if (!empty($promo['id'])) {
@@ -111,7 +179,7 @@ final class OrderService
             throw new RuntimeException('Failed to create order: ' . $e->getMessage(), 0, $e);
         }
 
-        $this->fireHooks($orderId, $invoiceId, $serviceIds, $clientId);
+        $this->fireHooks($orderId, $invoiceId, $serviceIds, $clientId, $domainIds);
 
         return [
             'order_id'   => $orderId,
@@ -119,6 +187,8 @@ final class OrderService
             'order_num'  => $orderNum,
             'total'      => (float) $cart['total'],
             'service_id' => (int) ($serviceIds[0] ?? 0),
+            'service_ids' => $serviceIds,
+            'domain_ids' => $domainIds,
         ];
     }
 
@@ -406,9 +476,203 @@ final class OrderService
     }
 
     /**
-     * @param array<int,int> $serviceIds
+     * Insert a standalone domain registration (tbldomains).
+     *
+     * @param array<string,mixed> $item
      */
-    private function fireHooks(int $orderId, int $invoiceId, array $serviceIds, int $clientId): void
+    private function createDomain(int $clientId, int $orderId, array $item, string $gateway, string $today): int
+    {
+        $domain = strtolower(trim((string) ($item['domain'] ?? '')));
+        if ($domain === '') {
+            throw new RuntimeException('Cannot register an empty domain name.');
+        }
+
+        $years = max(1, (int) ($item['registration_period'] ?? 1));
+        $registration = (float) ($item['recurring'] ?? 0);
+        $addons = (float) ($item['config_recurring'] ?? 0);
+        $firstPayment = round($registration + $addons, 2);
+        // Renewals are billed at the configured renew price for the same term.
+        $recurringAmount = round((float) ($item['renewal_amount'] ?? $registration), 2);
+
+        $nextDue = date('Y-m-d', strtotime($today . ' +' . $years . ' years'));
+
+        $payload = [
+            'userid'             => $clientId,
+            'orderid'            => $orderId,
+            'type'               => 'Register',
+            'registrationdate'   => $today,
+            'domain'             => $domain,
+            'firstpaymentamount' => $firstPayment,
+            'recurringamount'    => $recurringAmount,
+            // WHMCS resolves which registrar module to call from this column, so
+            // an empty value leaves the domain stuck in Pending with nothing to
+            // hand it to.
+            'registrar'          => $this->domainPricing->registrarFor((string) ($item['tld'] ?? '')),
+            'registrationperiod' => $years,
+            'subscriptionid'     => '',
+            'status'             => 'Pending',
+            'nextduedate'        => $nextDue,
+            'nextinvoicedate'    => $nextDue,
+            'additionalnotes'    => '',
+            'paymentmethod'      => $gateway,
+            'dnsmanagement'      => !empty($item['dns_management']) ? 1 : 0,
+            'emailforwarding'    => !empty($item['email_forwarding']) ? 1 : 0,
+            'idprotection'       => !empty($item['id_protection']['requested']) ? 1 : 0,
+            'donotrenew'         => 0,
+            // Premium domains cannot be ordered through the cart (registry
+            // pricing is not available to us), so this is always a standard name.
+            'is_premium'         => 0,
+        ];
+
+        // expirydate is deliberately NOT set: the registrar fills it in once the
+        // domain is registered, and writing a zero date would be rejected under
+        // MySQL strict mode, rolling back the whole order.
+
+        return (int) Capsule::table('tbldomains')->insertGetId(
+            $this->filterColumns('tbldomains', $payload)
+        );
+    }
+
+    /**
+     * Invoice lines for a standalone domain registration.
+     *
+     * Free WHOIS privacy is noted in the description rather than added as a
+     * zero-value line; a chargeable privacy addon gets its own line item.
+     *
+     * @param array<string,mixed> $item
+     * @return array<int,array<string,mixed>>
+     */
+    private function buildInvoiceItemsForDomain(int $domainId, array $item): array
+    {
+        $taxed = (int) ($item['taxed'] ?? 1);
+        $domain = (string) ($item['domain'] ?? '');
+        $periodLabel = (string) ($item['billing_cycle_label'] ?? '1 Year');
+        $protection = (array) ($item['id_protection'] ?? []);
+
+        $description = 'Domain Registration - ' . $domain . ' (' . $periodLabel . ')';
+        if (!empty($protection['requested']) && !empty($protection['free'])) {
+            $description .= ' - incl. free WHOIS privacy';
+        }
+
+        $items = [[
+            'type'        => 'DomainRegister',
+            'relid'       => $domainId,
+            'description' => $description,
+            'amount'      => (float) ($item['recurring'] ?? 0),
+            'taxed'       => $taxed,
+        ]];
+
+        foreach ((array) ($item['domain_addons'] ?? []) as $addon) {
+            $amount = (float) ($addon['amount'] ?? 0);
+            if ($amount <= 0.0) {
+                continue; // free addons are covered by the description above
+            }
+            $items[] = [
+                'type'        => $this->addonInvoiceType((string) ($addon['key'] ?? '')),
+                'relid'       => $domainId,
+                'description' => '   ' . $domain . ' - ' . ($addon['name'] ?? 'Domain Addon'),
+                'amount'      => $amount,
+                'taxed'       => $taxed,
+            ];
+        }
+
+        return $items;
+    }
+
+    /**
+     * Map an addon key to the WHMCS invoice item type.
+     */
+    private function addonInvoiceType(string $key): string
+    {
+        return match ($key) {
+            'idprotect' => 'DomainAddonIDProtect',
+            'dns'       => 'DomainAddonDNS',
+            'email'     => 'DomainAddonEmail',
+            default     => 'DomainRegister',
+        };
+    }
+
+    /**
+     * Create the registrant contact used when the customer chose an address
+     * other than their billing address.
+     *
+     * @param array<string,mixed> $contact
+     */
+    private function createRegistrantContact(int $clientId, array $contact): int
+    {
+        $payload = [
+            'userid'      => $clientId,
+            'firstname'   => (string) ($contact['firstname'] ?? ''),
+            'lastname'    => (string) ($contact['lastname'] ?? ''),
+            'companyname' => (string) ($contact['companyname'] ?? ''),
+            'email'       => (string) ($contact['email'] ?? ''),
+            'address1'    => (string) ($contact['address1'] ?? ''),
+            'address2'    => (string) ($contact['address2'] ?? ''),
+            'city'        => (string) ($contact['city'] ?? ''),
+            'state'       => (string) ($contact['state'] ?? ''),
+            'postcode'    => (string) ($contact['postcode'] ?? ''),
+            'country'     => strtoupper((string) ($contact['country'] ?? '')),
+            'phonenumber' => (string) ($contact['phonenumber'] ?? ''),
+            'domainemails' => 1,
+        ];
+
+        try {
+            return (int) Capsule::table('tblcontacts')->insertGetId(
+                $this->filterColumns('tblcontacts', $payload)
+            );
+        } catch (Throwable $e) {
+            // A missing contact must not fail the order: WHMCS falls back to the
+            // client profile when contactid is 0.
+            logger('Registrant contact creation failed', ['error' => $e->getMessage()], 'error');
+            return 0;
+        }
+    }
+
+    /**
+     * Nameservers keyed ns1..ns5 as WHMCS stores them on an order.
+     *
+     * @param array<int,string> $nameservers
+     * @return array<string,string>
+     */
+    private function nameserverMap(array $nameservers): array
+    {
+        $map = [];
+        foreach (array_slice(array_values($nameservers), 0, 5) as $index => $host) {
+            $map['ns' . ($index + 1)] = (string) $host;
+        }
+        return $map;
+    }
+
+    /**
+     * Drop any key the installed WHMCS schema does not have, so writes stay
+     * compatible across WHMCS versions that add or remove columns.
+     *
+     * @param array<string,mixed> $payload
+     * @return array<string,mixed>
+     */
+    private function filterColumns(string $table, array $payload): array
+    {
+        if (!isset($this->columnCache[$table])) {
+            try {
+                $this->columnCache[$table] = Capsule::schema()->getColumnListing($table);
+            } catch (Throwable $e) {
+                $this->columnCache[$table] = [];
+            }
+        }
+
+        $columns = $this->columnCache[$table];
+        if ($columns === []) {
+            return $payload; // schema introspection unavailable - write as-is
+        }
+
+        return array_intersect_key($payload, array_flip($columns));
+    }
+
+    /**
+     * @param array<int,int> $serviceIds
+     * @param array<int,int> $domainIds
+     */
+    private function fireHooks(int $orderId, int $invoiceId, array $serviceIds, int $clientId, array $domainIds = []): void
     {
         if (!function_exists('run_hook')) {
             return;
@@ -418,6 +682,7 @@ final class OrderService
             run_hook('AfterShoppingCartCheckout', [
                 'OrderID'    => $orderId,
                 'ServiceIDs' => $serviceIds,
+                'DomainIDs'  => $domainIds,
                 'InvoiceID'  => $invoiceId,
                 'UserID'     => $clientId,
                 'Source'     => 'dedicated-cart',

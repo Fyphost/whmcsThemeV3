@@ -104,12 +104,170 @@ final class CartManager
             return false;
         }
         $item = $this->items[$lineId];
+        // Standalone domain lines are configured through updateDomain(); the
+        // product-line payload would otherwise wipe their registration settings.
+        if ($item->isDomain()) {
+            return false;
+        }
         $item->billingCycle = $cycle;
         $item->configSelections = $selections;
         $item->domain = $domain;
         $item->domainPrice = $domainPrice;
         $this->persist();
         return true;
+    }
+
+    // -----------------------------------------------------------------------
+    // Standalone domain registration lines
+    // -----------------------------------------------------------------------
+
+    /**
+     * Add a domain registration. Callers MUST have verified the domain with
+     * Domain\DomainVerifier first - this assumes the name is valid, offered and
+     * available.
+     *
+     * Adding a domain already in the cart updates that line instead of creating
+     * a duplicate, so re-opening a multi-domain link is idempotent.
+     */
+    public function addDomain(string $domain, ?DomainConfig $config = null): string
+    {
+        $this->load();
+
+        $domain = strtolower(trim($domain));
+        $existing = $this->domainLine($domain);
+        if ($existing !== null) {
+            if ($config !== null) {
+                $existing->domainConfig = $config;
+                $this->persist();
+            }
+            return $existing->lineId;
+        }
+
+        $item = CartItem::domain($domain, $config);
+        $this->items[$item->lineId] = $item;
+        $this->persist();
+
+        return $item->lineId;
+    }
+
+    /**
+     * Replace the registration settings of a domain line.
+     */
+    public function updateDomain(string $lineId, DomainConfig $config): bool
+    {
+        $this->load();
+        $item = $this->items[$lineId] ?? null;
+        if ($item === null || !$item->isDomain()) {
+            return false;
+        }
+        $item->domainConfig = $config;
+        $this->persist();
+        return true;
+    }
+
+    /**
+     * Apply one set of nameservers and one registrant contact to EVERY domain.
+     *
+     * WHMCS stores nameservers and the registrant contact on the ORDER
+     * (tblorders.nameservers / tblorders.contactid), not per domain, so a cart
+     * cannot express different values per domain. Keeping every line in sync
+     * means what the customer sees is exactly what gets registered.
+     *
+     * @param array<int,string> $nameservers
+     * @param array<string,string> $contact
+     */
+    public function applyDomainSettingsToAll(
+        string $mode,
+        array $nameservers,
+        bool $useBillingContact,
+        array $contact
+    ): int {
+        $this->load();
+        $changed = 0;
+        foreach ($this->items as $item) {
+            if (!$item->isDomain()) {
+                continue;
+            }
+            $current = $item->domainConfig();
+            $item->domainConfig = new DomainConfig(
+                $current->registrationPeriod,
+                $current->idProtection,
+                $current->dnsManagement,
+                $current->emailForwarding,
+                $mode,
+                $nameservers,
+                $useBillingContact,
+                $contact
+            );
+            $changed++;
+        }
+        if ($changed > 0) {
+            $this->persist();
+        }
+        return $changed;
+    }
+
+    /**
+     * Shared (order-level) domain settings, taken from the first domain line.
+     */
+    public function domainSettings(): DomainConfig
+    {
+        $domains = $this->domainItems();
+        return $domains === [] ? new DomainConfig() : $domains[0]->domainConfig();
+    }
+
+    /**
+     * @return array<int,CartItem>
+     */
+    public function domainItems(): array
+    {
+        $this->load();
+        return array_values(array_filter($this->items, static fn (CartItem $i) => $i->isDomain()));
+    }
+
+    public function hasDomain(string $domain): bool
+    {
+        return $this->domainLine($domain) !== null;
+    }
+
+    public function domainLine(string $domain): ?CartItem
+    {
+        $this->load();
+        $domain = strtolower(trim($domain));
+        foreach ($this->items as $item) {
+            if ($item->isDomain() && $item->domain === $domain) {
+                return $item;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Domain names currently held as standalone registration lines.
+     *
+     * @return array<int,string>
+     */
+    public function domainNames(): array
+    {
+        return array_map(static fn (CartItem $i) => $i->domain, $this->domainItems());
+    }
+
+    /**
+     * Domain names attached to PRODUCT lines (a plan's free or paid add-on
+     * domain), so the same name is never also sold as a separate registration.
+     *
+     * @return array<int,string>
+     */
+    public function productDomainNames(): array
+    {
+        $this->load();
+        $names = [];
+        foreach ($this->items as $item) {
+            if ($item->isProduct() && trim($item->domain) !== '') {
+                $names[] = strtolower(trim($item->domain));
+            }
+        }
+        return $names;
     }
 
     public function remove(string $lineId): bool
