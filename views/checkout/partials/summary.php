@@ -13,6 +13,7 @@ $zeroFmt = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '');
         <h2 class="text-lg font-bold">Your Plan</h2>
         <ul class="mt-4 space-y-3">
             <?php foreach ($items as $item): ?>
+                <?php if (empty($item['is_domain'])): ?>
                 <li class="flex justify-between gap-3 text-sm">
                     <div class="min-w-0">
                         <div class="font-medium"><?= $this->e($item['name']) ?></div>
@@ -20,14 +21,24 @@ $zeroFmt = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '');
                     </div>
                     <div class="whitespace-nowrap font-semibold"><?= $this->e($item['formatted_first_excl_domain'] ?? $item['formatted_first']) ?></div>
                 </li>
+                <?php endif; ?>
                 <?php if (!empty($item['domain'])): ?>
                 <li class="flex justify-between gap-3 text-sm">
                     <div class="min-w-0">
                         <div class="flex items-center gap-1.5 font-medium <?= !empty($item['domain_is_free']) ? 'text-emerald-600' : '' ?>">
                             <svg class="h-3.5 w-3.5 flex-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 010 18M12 3a15 15 0 000 18"/></svg>
-                            <?= !empty($item['domain_is_free']) ? 'Free domain for 1 year' : 'Domain · 1 year' ?>
+                            <?php if (!empty($item['domain_is_free'])): ?>
+                                Free domain for 1 year
+                            <?php else: ?>
+                                Domain · <?= $this->e(strtolower((string) ($item['billing_cycle_label'] ?? '1 year'))) ?>
+                            <?php endif; ?>
                         </div>
                         <div class="break-all text-xs text-slate-400"><?= $this->e($item['domain']) ?></div>
+                        <?php if (!empty($item['id_protection']['requested'])): ?>
+                            <div class="text-xs <?= !empty($item['id_protection']['free']) ? 'font-semibold text-emerald-600' : 'text-slate-400' ?>">
+                                Privacy protection<?= !empty($item['id_protection']['free']) ? ' · free' : '' ?>
+                            </div>
+                        <?php endif; ?>
                     </div>
                     <div class="whitespace-nowrap font-semibold <?= !empty($item['domain_is_free']) ? 'text-emerald-600' : '' ?>">
                         <?= !empty($item['domain_is_free']) ? $this->e($zeroFmt) : $this->e($item['formatted_domain'] ?? '') ?>

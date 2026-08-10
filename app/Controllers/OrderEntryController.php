@@ -47,6 +47,13 @@ final class OrderEntryController extends Controller
 
         $productId = $request->int('pid');
         if ($productId <= 0) {
+            // A domain-only link (/order?domain=a.com&domain=b.com) is handled by
+            // the cart, which verifies and adds each name. Forward the query
+            // string untouched so every repeated ?domain= value survives.
+            if ($request->queryList('domain') !== []) {
+                $query = (string) ($_SERVER['QUERY_STRING'] ?? '');
+                return $this->redirect('cart' . ($query !== '' ? '?' . $query : ''));
+            }
             return $this->redirectAway();
         }
 

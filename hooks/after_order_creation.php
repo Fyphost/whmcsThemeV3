@@ -19,13 +19,24 @@ add_hook('AfterShoppingCartCheckout', 1, function (array $vars): void {
     $invoiceId = (int) ($vars['InvoiceID'] ?? 0);
     $userId = (int) ($vars['UserID'] ?? 0);
     $serviceIds = $vars['ServiceIDs'] ?? [];
+    $domainIds = $vars['DomainIDs'] ?? [];
 
     $amount = 0.0;
+    $domains = [];
     try {
         $order = $orderId ? Capsule::table('tblorders')->where('id', $orderId)->first() : null;
         $amount = $order ? (float) $order->amount : 0.0;
         if (!$userId && $order) {
             $userId = (int) $order->userid;
+        }
+
+        // Per-domain registration settings (period, nameservers, privacy,
+        // registrant choice) are stored on the order by the cart's OrderService.
+        if ($order && !empty($order->orderdata)) {
+            $decoded = json_decode((string) $order->orderdata, true);
+            if (is_array($decoded) && !empty($decoded['domains'])) {
+                $domains = $decoded['domains'];
+            }
         }
     } catch (\Throwable $e) {
         // ignore
@@ -35,6 +46,8 @@ add_hook('AfterShoppingCartCheckout', 1, function (array $vars): void {
         'order_id'   => $orderId,
         'invoice_id' => $invoiceId,
         'service_ids' => $serviceIds,
+        'domain_ids' => $domainIds,
+        'domains'    => $domains,
         'amount'     => $amount,
         'source'     => $vars['Source'] ?? 'whmcs',
     ], $userId ?: null);
@@ -42,10 +55,20 @@ add_hook('AfterShoppingCartCheckout', 1, function (array $vars): void {
     // Staff notification (uses WHMCS's native admin notification system).
     if (function_exists('sendAdminNotification')) {
         try {
+            $what = [];
+            if (is_array($serviceIds) && $serviceIds !== []) {
+                $what[] = count($serviceIds) . ' service(s)';
+            }
+            if (is_array($domainIds) && $domainIds !== []) {
+                $what[] = count($domainIds) . ' domain(s)';
+            }
+
             sendAdminNotification(
                 'system',
-                'New dedicated server order',
-                'Order #' . $orderId . ' was placed (invoice #' . $invoiceId . ', amount ' . number_format($amount, 2) . ').'
+                'New order from the cart',
+                'Order #' . $orderId . ' was placed'
+                    . ($what !== [] ? ' with ' . implode(' and ', $what) : '')
+                    . ' (invoice #' . $invoiceId . ', amount ' . number_format($amount, 2) . ').'
             );
         } catch (\Throwable $e) {
             // ignore - notification is best-effort
