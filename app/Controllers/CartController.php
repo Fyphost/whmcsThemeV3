@@ -150,7 +150,7 @@ final class CartController extends Controller
         $domain = $request->string('domain');
         $selections = $this->normaliseConfig($request->array('config'));
 
-        $lineId = $this->cart->add($productId, $cycle, $selections, $domain);
+        $lineId = $this->cart->add($productId, $cycle, $selections, $domain, 1, $request->float('domain_price'));
         $summary = $this->cart->summary();
 
         ActivityLog::record('add_to_cart', [
@@ -176,7 +176,7 @@ final class CartController extends Controller
         $domain = $request->string('domain');
         $selections = $this->normaliseConfig($request->array('config'));
 
-        $ok = $this->cart->updateItem($lineId, $cycle, $selections, $domain);
+        $ok = $this->cart->updateItem($lineId, $cycle, $selections, $domain, $request->float('domain_price'));
         $summary = $this->cart->summary();
 
         return $this->json([

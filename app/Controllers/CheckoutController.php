@@ -213,8 +213,14 @@ final class CheckoutController extends Controller
             return $this->redirect('checkout/billing');
         }
 
-        $gateway = $request->string('gateway', 'razorpay');
         $summary = $this->cart->summary($client);
+
+        // Default the gateway to match the order currency (INR -> Razorpay,
+        // other/USD -> PayPal) so the WHMCS "Invoice Created" email shows the
+        // correct payment method instead of always Razorpay.
+        $currencyCode   = strtoupper((string) ($summary['currency']['code'] ?? ''));
+        $defaultGateway = $currencyCode === 'INR' ? 'razorpay' : 'paypalcheckout';
+        $gateway        = $request->string('gateway', $defaultGateway);
 
         try {
             $result = $this->orders->createOrder(
@@ -230,6 +236,17 @@ final class CheckoutController extends Controller
         }
 
         // Persist the pending order/invoice for the payment step.
+        $domains = [];
+        foreach (($summary['items'] ?? []) as $it) {
+            if (!empty($it['domain'])) {
+                $domains[] = [
+                    'domain' => (string) $it['domain'],
+                    'free'   => !empty($it['domain_is_free']),
+                    'price'  => (string) ($it['formatted_domain'] ?? ''),
+                ];
+            }
+        }
+
         $this->session->set('pending_order', [
             'order_id'          => $result['order_id'],
             'invoice_id'        => $result['invoice_id'],
@@ -239,6 +256,8 @@ final class CheckoutController extends Controller
             'gateway'           => $gateway,
             'savings'           => $summary['savings_total'] ?? 0,
             'formatted_savings' => $summary['formatted']['savings'] ?? '',
+            'domains'           => $domains,
+            'service_id'        => (int) ($result['service_id'] ?? 0),
         ]);
 
         $this->cart->markConverted($result['order_id']);
@@ -265,14 +284,22 @@ final class CheckoutController extends Controller
 
         ActivityLog::record('checkout_step', ['step' => 'payment'], $this->auth->id(), session_id(), $request->ip());
 
+        // Route gateways by currency:
+        //   INR        -> Razorpay only (Razorpay settles in INR)
+        //   USD/others -> PayPal only (PayPal does not support INR)
+        // Prevents sending a USD amount to the INR gateway (and vice versa).
+        $code          = strtoupper((string) ($pending['currency']['code'] ?? ''));
+        $razorpayReady = (bool) config('payments.razorpay.key_id');
+        $paypalReady   = (bool) config('payments.paypal.client_id');
+
         return $this->render('checkout.payment', [
             'title'   => 'Checkout · Payment',
             'step'    => 4,
             'pending' => $pending,
             'client'  => $this->auth->client(),
             'gateways' => [
-                'razorpay' => (bool) config('payments.razorpay.key_id'),
-                'paypal'   => (bool) config('payments.paypal.client_id') && $this->isPaypalCurrencySupported($pending),
+                'razorpay' => $razorpayReady && $code === 'INR',
+                'paypal'   => $paypalReady && $this->isPaypalCurrencySupported($pending),
             ],
         ]);
     }

@@ -177,13 +177,60 @@ final class AuthController extends Controller
      */
     public function ssoToWhmcs(Request $request): Response
     {
-        $goto = $request->string('goto', 'clientarea.php');
-        $url = $this->auth->autoAuthUrl($goto);
-        if ($url === null) {
-            $this->withError('Single sign-on is not configured. Please sign in to the client area directly.');
-            return $this->redirect('cart');
+        $goto = $request->string('goto', '');
+
+        // Diagnostic: /sso/whmcs?debug=1 shows exactly what the cart receives
+        // from WHMCS (only the current logged-in client's own data).
+        if ($request->string('debug') === '1') {
+            return Response::json([
+                'authenticated'  => $this->auth->check(),
+                'client_id'      => $this->auth->id(),
+                'api_configured' => \DedicatedCart\Support\config('whmcs.api_url', '') !== ''
+                    && \DedicatedCart\Support\config('whmcs.api_identifier', '') !== ''
+                    && \DedicatedCart\Support\config('whmcs.api_secret', '') !== '',
+                'local_api_available' => function_exists('localAPI'),
+                'api_url'        => \DedicatedCart\Support\config('whmcs.api_url', ''),
+                'api_response'   => $this->auth->ssoApiRaw('clientarea:home'),
+                'sso_url'        => $this->auth->ssoUrl('clientarea:home'),
+            ]);
         }
-        return Response::redirect($url);
+
+        // 1) Modern WHMCS SSO (CreateSsoToken) - generates a fresh single-use
+        //    token now and 302-redirects to it (so it can't expire/be consumed
+        //    before use). Lands on the purchased product when service_id is given.
+        $serviceId = $request->int('service_id');
+        $url = $serviceId > 0
+            ? $this->auth->ssoUrl('clientarea:product_details', ['service_id' => $serviceId])
+            : $this->auth->ssoUrl('clientarea:home');
+
+        // Legacy AutoAuth (older WHMCS with AutoAuthKey set).
+        if ($url === null) {
+            $url = $this->auth->autoAuthUrl($goto !== '' ? $goto : 'clientarea.php');
+        }
+
+        if ($url !== null) {
+            return Response::redirect($url);
+        }
+
+        // SSO failed - show the EXACT reason on screen instead of bouncing to the
+        // WHMCS login page (which hides the cause).
+        $apiConfigured = \DedicatedCart\Support\config('whmcs.api_url', '') !== ''
+            && \DedicatedCart\Support\config('whmcs.api_identifier', '') !== ''
+            && \DedicatedCart\Support\config('whmcs.api_secret', '') !== '';
+        if (!$apiConfigured) {
+            $reason = 'WHMCS API credentials are not configured. Set WHMCS_API_URL, WHMCS_API_IDENTIFIER and WHMCS_API_SECRET in the cart .env, then restart PHP-FPM.';
+        } else {
+            $raw = $this->auth->ssoApiRaw('clientarea:home');
+            $reason = (string) ($raw['_error'] ?? ($raw['message'] ?? 'The WHMCS API did not return a login token.'));
+        }
+        $clientArea = rtrim((string) \DedicatedCart\Support\config('whmcs.url', ''), '/') . '/clientarea.php';
+        $html = '<!doctype html><meta charset="utf-8"><title>Auto-login unavailable</title>'
+            . '<div style="font-family:system-ui,Segoe UI,sans-serif;max-width:560px;margin:60px auto;padding:28px;border:1px solid #e5e7eb;border-radius:14px">'
+            . '<h2 style="margin:0 0 10px">Auto-login unavailable</h2>'
+            . '<p style="color:#475569;line-height:1.5">' . htmlspecialchars($reason, ENT_QUOTES) . '</p>'
+            . '<p style="margin-top:18px"><a href="' . htmlspecialchars($clientArea, ENT_QUOTES) . '" style="color:#2563eb;font-weight:600;text-decoration:none">Continue to the client area &rarr;</a></p>'
+            . '</div>';
+        return Response::make($html, 200);
     }
 
     /**

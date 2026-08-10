@@ -25,7 +25,8 @@ final class CartItem
         public string $billingCycle,
         public array $configSelections = [],
         public string $domain = '',
-        public int $quantity = 1
+        public int $quantity = 1,
+        public float $domainPrice = 0.0
     ) {
     }
 
@@ -54,7 +55,8 @@ final class CartItem
             (string) ($data['billing_cycle'] ?? 'monthly'),
             $selections,
             (string) ($data['domain'] ?? ''),
-            max(1, (int) ($data['quantity'] ?? 1))
+            max(1, (int) ($data['quantity'] ?? 1)),
+            (float) ($data['domain_price'] ?? 0)
         );
     }
 
@@ -70,6 +72,7 @@ final class CartItem
             'config_selections' => $this->configSelections,
             'domain'            => $this->domain,
             'quantity'          => $this->quantity,
+            'domain_price'      => $this->domainPrice,
         ];
     }
 }

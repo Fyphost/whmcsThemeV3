@@ -43,10 +43,19 @@ $appName = (string) config('app.name', 'Dedicated Servers');
                         <span class="grid h-6 w-6 place-items-center rounded-full bg-brand-100 text-xs font-bold text-brand-700"><?= $this->e(strtoupper(substr((string) ($client['firstname'] ?? 'U'), 0, 1))) ?></span>
                         <span class="hidden sm:inline"><?= $this->e($client['firstname'] ?? 'Account') ?></span>
                     </button>
-                    <div x-show="open" x-cloak @click.outside="open = false" class="absolute right-0 mt-2 w-48 rounded-xl border border-slate-200 bg-white py-1 shadow-xl dark:border-slate-700 dark:bg-slate-900">
-                        <a href="<?= $this->e(url('sso/whmcs')) ?>" class="block px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-800">Client Area</a>
-                        <a href="<?= $this->e(url('cart')) ?>" class="block px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-800">My Cart</a>
-                        <a href="<?= $this->e(url('logout')) ?>" class="block px-4 py-2 text-sm text-rose-600 hover:bg-slate-50 dark:hover:bg-slate-800">Sign out</a>
+                    <div x-show="open" x-cloak @click.outside="open = false" class="absolute right-0 mt-2 w-52 rounded-xl border border-slate-200 bg-white py-1 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                        <div class="border-b border-slate-100 px-4 py-2 dark:border-slate-800">
+                            <div class="truncate text-sm font-semibold"><?= $this->e(trim((string) (($client['firstname'] ?? '') . ' ' . ($client['lastname'] ?? ''))) ?: 'My account') ?></div>
+                            <div class="truncate text-[11px] text-slate-400"><?= $this->e((string) ($client['email'] ?? '')) ?></div>
+                        </div>
+                        <a href="<?= $this->e(url('cart')) ?>" class="flex items-center gap-2 px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-800">
+                            <svg class="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+                            My Cart
+                        </a>
+                        <a href="<?= $this->e(url('logout')) ?>" class="flex items-center gap-2 border-t border-slate-100 px-4 py-2 text-sm text-rose-600 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800">
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+                            Sign out
+                        </a>
                     </div>
                 </div>
             <?php else: ?>

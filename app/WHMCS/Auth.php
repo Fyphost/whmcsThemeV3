@@ -8,6 +8,7 @@ use DedicatedCart\Core\Session;
 use Throwable;
 use WHMCS\Database\Capsule;
 
+use function DedicatedCart\Support\config;
 use function DedicatedCart\Support\logger;
 
 /**
@@ -239,6 +240,103 @@ final class Auth
         unset($_SESSION['uid'], $_SESSION['cid']);
         $this->cachedClient = null;
         $this->session->regenerate();
+    }
+
+    /**
+     * Generate a WHMCS Single Sign-On URL via the modern CreateSsoToken local
+     * API. This logs the client straight into the client area. The legacy
+     * AutoAuth (dologin.php?email&timestamp&hash) was deprecated in WHMCS 8.x
+     * and no longer auto-logs in, which is why SSO "wasn't logging in".
+     * Returns null when WHMCS isn't booted or the client can't be resolved.
+     */
+    public function ssoUrl(string $destination = 'clientarea:home', array $extra = []): ?string
+    {
+        $client = $this->client();
+        if ($client === null) {
+            return null;
+        }
+
+        $params = array_merge(['client_id' => (int) $client['id'], 'destination' => $destination], $extra);
+
+        // Create the token via the WHMCS REMOTE API (includes/api.php) so it is
+        // stamped with the WHMCS server's OWN clock. An in-process localAPI call
+        // stamps it with THIS server's time; any clock difference between the
+        // cart host and the WHMCS host then makes the token read as "expired"
+        // the instant it is used at oauth/singlesignon.php. The remote API
+        // avoids that (token created and validated on the same machine/clock).
+        $res = $this->remoteApi('CreateSsoToken', $params);
+        if (($res['result'] ?? '') === 'success' && !empty($res['redirect_url'])) {
+            return (string) $res['redirect_url'];
+        }
+
+        return null;
+    }
+
+    /**
+     * Call the WHMCS remote API (includes/api.php) with API credentials.
+     *
+     * @param array<string,mixed> $params
+     * @return array<string,mixed>
+     */
+    private function remoteApi(string $action, array $params): array
+    {
+        $url = (string) config('whmcs.api_url', '');
+        $identifier = (string) config('whmcs.api_identifier', '');
+        $secret = (string) config('whmcs.api_secret', '');
+        if ($url === '' || $identifier === '' || $secret === '') {
+            return [];
+        }
+
+        $payload = array_merge($params, [
+            'action'       => $action,
+            'identifier'   => $identifier,
+            'secret'       => $secret,
+            'responsetype' => 'json',
+        ]);
+
+        $ch = curl_init();
+        curl_setopt($ch, CURLOPT_URL, $url);
+        curl_setopt($ch, CURLOPT_POST, true);
+        // Pass the array directly (multipart/form-data) exactly as the WHMCS
+        // API docs show - some api.php setups don't parse a urlencoded body.
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+        $raw = curl_exec($ch);
+        $error = curl_error($ch);
+        $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if ($raw === false) {
+            logger('WHMCS API unreachable', ['action' => $action, 'error' => $error], 'error');
+            return ['_error' => 'curl: ' . $error];
+        }
+        $decoded = json_decode((string) $raw, true);
+        if (!is_array($decoded)) {
+            logger('WHMCS API non-JSON response', ['action' => $action, 'status' => $status, 'raw' => substr((string) $raw, 0, 300)], 'error');
+            return ['_error' => 'non-json (HTTP ' . $status . ')', '_raw' => substr((string) $raw, 0, 300)];
+        }
+        if (($decoded['result'] ?? '') !== 'success') {
+            logger('WHMCS API error', ['action' => $action, 'status' => $status, 'message' => $decoded['message'] ?? 'unknown'], 'error');
+        }
+        return $decoded;
+    }
+
+    /**
+     * Debug helper: the raw CreateSsoToken response for the current client.
+     *
+     * @return array<string,mixed>
+     */
+    public function ssoApiRaw(string $destination = 'clientarea:home'): array
+    {
+        $client = $this->client();
+        if ($client === null) {
+            return ['_error' => 'not_authenticated'];
+        }
+        if ((string) config('whmcs.api_url', '') === '') {
+            return ['_error' => 'api_url_not_configured'];
+        }
+        return $this->remoteApi('CreateSsoToken', ['client_id' => (int) $client['id'], 'destination' => $destination]);
     }
 
     /**

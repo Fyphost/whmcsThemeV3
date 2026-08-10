@@ -27,6 +27,11 @@ return [
         'path'       => rtrim((string) env('WHMCS_PATH', '/var/www/whmcs'), '/'),
         'url'        => rtrim((string) env('WHMCS_URL', ''), '/'),
         'system_url' => env('WHMCS_SYSTEM_URL', ''),
+        // WHMCS remote API (Setup > Staff Management > API Credentials). Used for
+        // SSO (CreateSsoToken). The cart server IP must be in the API IP allowlist.
+        'api_url'        => (string) env('WHMCS_API_URL', ''),
+        'api_identifier' => (string) env('WHMCS_API_IDENTIFIER', ''),
+        'api_secret'     => (string) env('WHMCS_API_SECRET', ''),
     ],
 
     'session' => [

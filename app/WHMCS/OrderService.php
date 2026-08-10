@@ -47,6 +47,17 @@ final class OrderService
         try {
             Capsule::connection()->beginTransaction();
 
+            // Keep the WHMCS client's account currency in sync with the order
+            // currency. WHMCS renders invoices AND their emails in the client's
+            // currency, so without this an INR-account client checking out in
+            // USD would receive an invoice/email labelled "INR" for a USD order.
+            if ($currencyId > 0) {
+                Capsule::table('tblclients')
+                    ->where('id', $clientId)
+                    ->where('currency', '!=', $currencyId)
+                    ->update(['currency' => $currencyId]);
+            }
+
             $orderNum = $this->generateOrderNumber();
             $promo = $cart['promo'] ?? null;
 
@@ -107,6 +118,7 @@ final class OrderService
             'invoice_id' => $invoiceId,
             'order_num'  => $orderNum,
             'total'      => (float) $cart['total'],
+            'service_id' => (int) ($serviceIds[0] ?? 0),
         ];
     }
 
@@ -218,6 +230,20 @@ final class OrderService
                     'taxed'       => $taxed,
                 ];
             }
+        }
+
+        // Domain registration line (free = 0.00; paid = the registration price).
+        $domainName = (string) ($item['domain'] ?? '');
+        if ($domainName !== '') {
+            $domainPrice = (float) ($item['domain_price'] ?? 0);
+            $isFree = !empty($item['domain_is_free']) || $domainPrice <= 0;
+            $items[] = [
+                'type'        => 'DomainRegister',
+                'relid'       => 0,
+                'description' => 'Domain Registration - ' . $domainName . ' (1 Year)' . ($isFree ? ' - FREE' : ''),
+                'amount'      => $isFree ? 0.0 : round($domainPrice, 2),
+                'taxed'       => $taxed,
+            ];
         }
 
         return $items;
@@ -358,6 +384,15 @@ final class OrderService
                 logger('InvoicePaid hook failed', ['error' => $e->getMessage()], 'error');
             }
         }
+
+        // Send the WHMCS payment-confirmation email to the client.
+        if (function_exists('sendMessage')) {
+            try {
+                sendMessage('Invoice Payment Confirmation', $invoiceId);
+            } catch (Throwable $e) {
+                logger('Payment confirmation email failed', ['error' => $e->getMessage(), 'invoice' => $invoiceId], 'error');
+            }
+        }
     }
 
     private function clientCurrency(int $clientId): int
@@ -389,6 +424,24 @@ final class OrderService
             ]);
         } catch (Throwable $e) {
             logger('Order hooks failed', ['error' => $e->getMessage()], 'error');
+        }
+
+        // Send the WHMCS transactional emails that the stock order form sends.
+        // sendMessage() is the WHMCS core function for template-based emails.
+        if (!function_exists('sendMessage')) {
+            return;
+        }
+        try {
+            // "New Order" confirmation to the client.
+            sendMessage('New Order Confirmation', $orderId);
+        } catch (Throwable $e) {
+            logger('Order confirmation email failed', ['error' => $e->getMessage(), 'order' => $orderId], 'error');
+        }
+        try {
+            // "Invoice Created" email to the client.
+            sendMessage('Invoice Created', $invoiceId);
+        } catch (Throwable $e) {
+            logger('Invoice created email failed', ['error' => $e->getMessage(), 'invoice' => $invoiceId], 'error');
         }
     }
 }

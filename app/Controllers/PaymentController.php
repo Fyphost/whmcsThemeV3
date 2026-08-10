@@ -172,19 +172,40 @@ final class PaymentController extends Controller
             return $this->redirect('checkout/complete');
         }
 
-        $currency = $this->invoiceCurrency((int) $invoice->userid);
+        // Determine the currency + amount to charge through PayPal.
+        //
+        // IMPORTANT: do NOT use the client's WHMCS account currency here. Indian
+        // clients have an INR account currency, but PayPal cannot process INR and
+        // rejects the order (which surfaced as "Could not start PayPal payment").
+        // The customer checks out in a PayPal-supported currency (e.g. USD) via
+        // the cart currency switcher, and the payment page only shows PayPal when
+        // that order currency is supported. So charge PayPal in the *order*
+        // currency taken from the pending order, falling back to the account
+        // currency only if the pending order is unavailable.
+        $currencyCode = strtoupper((string) $this->invoiceCurrency((int) $invoice->userid)['code']);
+        $amount       = (float) $invoice->total;
+
+        $pending = $this->session->get('pending_order');
+        if (is_array($pending) && (int) ($pending['invoice_id'] ?? 0) === (int) $invoice->id) {
+            $pendingCode = strtoupper((string) ($pending['currency']['code'] ?? ''));
+            if ($pendingCode !== '') {
+                $currencyCode = $pendingCode;
+                $amount       = (float) ($pending['total'] ?? $invoice->total);
+            }
+        }
 
         try {
             $order = $this->paypal->createOrder(
-                (float) $invoice->total,
-                $currency['code'],
+                $amount,
+                $currencyCode,
                 'INV-' . $invoice->id,
                 url('payment/paypal/return?invoice=' . $invoice->id),
                 url('payment/paypal/cancel?invoice=' . $invoice->id)
             );
         } catch (Throwable $e) {
-            logger('PayPal create failed', ['error' => $e->getMessage()], 'error');
-            $this->withError('Could not start PayPal payment. Please try again.');
+            logger('PayPal create failed', ['error' => $e->getMessage(), 'currency' => $currencyCode, 'amount' => $amount], 'error');
+            // Surface the real reason so the cause is never hidden again.
+            $this->withError('Could not start PayPal payment: ' . $e->getMessage());
             return $this->redirect('checkout/payment');
         }
 

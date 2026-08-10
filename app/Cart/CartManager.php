@@ -85,10 +85,10 @@ final class CartManager
     /**
      * @param array<int,array{configid:int,optionid:int,qty:int}> $selections
      */
-    public function add(int $productId, string $cycle, array $selections = [], string $domain = '', int $qty = 1): string
+    public function add(int $productId, string $cycle, array $selections = [], string $domain = '', int $qty = 1, float $domainPrice = 0.0): string
     {
         $this->load();
-        $item = new CartItem(CartItem::newLineId(), $productId, $cycle, $selections, $domain, max(1, $qty));
+        $item = new CartItem(CartItem::newLineId(), $productId, $cycle, $selections, $domain, max(1, $qty), $domainPrice);
         $this->items[$item->lineId] = $item;
         $this->persist();
         return $item->lineId;
@@ -97,7 +97,7 @@ final class CartManager
     /**
      * @param array<int,array{configid:int,optionid:int,qty:int}> $selections
      */
-    public function updateItem(string $lineId, string $cycle, array $selections, string $domain = ''): bool
+    public function updateItem(string $lineId, string $cycle, array $selections, string $domain = '', float $domainPrice = 0.0): bool
     {
         $this->load();
         if (!isset($this->items[$lineId])) {
@@ -107,6 +107,7 @@ final class CartManager
         $item->billingCycle = $cycle;
         $item->configSelections = $selections;
         $item->domain = $domain;
+        $item->domainPrice = $domainPrice;
         $this->persist();
         return true;
     }

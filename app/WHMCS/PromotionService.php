@@ -17,7 +17,7 @@ final class PromotionService
      * @param array<int,int> $productIds Product ids present in the cart.
      * @return array{valid:bool,message?:string,id?:int,code?:string,type?:string,value?:float,discount?:float}
      */
-    public function validate(string $code, array $productIds, float $subtotal): array
+    public function validate(string $code, array $productIds, float $subtotal, int $currencyId = 0): array
     {
         $code = trim($code);
         if ($code === '') {
@@ -51,27 +51,74 @@ final class PromotionService
             return ['valid' => false, 'message' => 'This promo code does not apply to the items in your cart.'];
         }
 
-        $type = (string) $promo->type;
-        $value = (float) $promo->value;
-        $discount = $this->computeDiscount($type, $value, $subtotal);
+        $type = trim((string) $promo->type);
+        $rawValue = (string) $promo->value;
+        $discount = $this->computeDiscount($type, $rawValue, $subtotal, $currencyId);
+
+        // A recognised discount promo that yields nothing for this order should
+        // not silently appear to "do nothing".
+        if ($discount <= 0.0) {
+            return ['valid' => false, 'message' => 'This promo code gives no discount on the items in your cart.'];
+        }
 
         return [
             'valid'    => true,
             'id'       => (int) $promo->id,
             'code'     => (string) $promo->code,
             'type'     => $type,
-            'value'    => $value,
+            'value'    => (float) $rawValue,
             'discount' => round($discount, 2),
             'recurring' => (int) ($promo->recurring ?? 0) === 1,
         ];
     }
 
-    private function computeDiscount(string $type, float $value, float $subtotal): float
+    /**
+     * Compute the cart discount for a WHMCS promotion. Handles "Percentage"
+     * (single number) and "Fixed Amount" (WHMCS stores this as a per-currency
+     * comma-separated list ordered by currency id).
+     */
+    private function computeDiscount(string $type, string $value, float $subtotal, int $currencyId): float
     {
-        return match ($type) {
-            'Percentage'   => min($subtotal, $subtotal * ($value / 100)),
-            'Fixed Amount' => min($subtotal, $value),
-            default        => 0.0,
-        };
+        // Match leniently: WHMCS uses "Percentage" / "Fixed Amount".
+        if (stripos($type, 'percent') !== false) {
+            $pct = (float) $value;
+            return $pct > 0 ? min($subtotal, round($subtotal * ($pct / 100), 2)) : 0.0;
+        }
+        if (stripos($type, 'fixed') !== false || $type === '') {
+            $amount = $this->fixedAmountForCurrency($value, $currencyId);
+            return $amount > 0 ? min($subtotal, $amount) : 0.0;
+        }
+        // Other WHMCS promo types (Price Override, Free Setup/Domain, etc.) do
+        // not map to a simple cart-level monetary discount.
+        return 0.0;
+    }
+
+    /**
+     * Resolve a "Fixed Amount" promo value for the cart currency. WHMCS stores
+     * the value as a comma-separated list, one entry per currency in currency-id
+     * order; a single value applies to all currencies.
+     */
+    private function fixedAmountForCurrency(string $value, int $currencyId): float
+    {
+        $value = trim($value);
+        if ($value === '') {
+            return 0.0;
+        }
+        if (!str_contains($value, ',')) {
+            return (float) $value;
+        }
+        $parts = array_map('trim', explode(',', $value));
+        if ($currencyId > 0) {
+            try {
+                $ids = array_map('intval', (array) Capsule::table('tblcurrencies')->orderBy('id')->pluck('id')->all());
+                $idx = array_search($currencyId, $ids, true);
+                if ($idx !== false && isset($parts[$idx]) && is_numeric($parts[$idx])) {
+                    return (float) $parts[$idx];
+                }
+            } catch (Throwable $e) {
+                // fall through to first entry
+            }
+        }
+        return is_numeric($parts[0]) ? (float) $parts[0] : 0.0;
     }
 }

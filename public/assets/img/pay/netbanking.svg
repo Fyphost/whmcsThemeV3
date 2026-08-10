@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="Net Banking">
+  <path d="M24 5 6 16h36L24 5z" fill="#1f66f1"/>
+  <rect x="6" y="18" width="36" height="3" rx="1" fill="#1f66f1"/>
+  <g fill="#1f66f1">
+    <rect x="10" y="23" width="3.5" height="13" rx="1"/>
+    <rect x="18" y="23" width="3.5" height="13" rx="1"/>
+    <rect x="26.5" y="23" width="3.5" height="13" rx="1"/>
+    <rect x="34.5" y="23" width="3.5" height="13" rx="1"/>
+  </g>
+  <rect x="6" y="38" width="36" height="4" rx="1.5" fill="#0f3cc9"/>
+</svg>
