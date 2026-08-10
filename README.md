@@ -8,8 +8,15 @@ It runs as a standalone PHP application on its own subdomain (e.g. `cart.domain.
 and integrates with WHMCS **directly** — by bootstrapping `init.php`, using the
 **Capsule ORM**, WHMCS model/helper functions and WHMCS **hooks**.
 
-> **No WHMCS External API, Internal API or remote API requests are used anywhere.**
-> Every operation talks to the same WHMCS database / core code in‑process.
+> **No remote/HTTP WHMCS API requests are made anywhere.** Every operation talks to the
+> same WHMCS database / core code in‑process.
+>
+> One deliberate exception to the "database only" rule: **domain TLD pricing** is read
+> via WHMCS's own `GetTLDPricing` through the in‑process `localAPI()` call. WHMCS packs
+> the ten domain registration terms into generic `tblpricing` columns using an internal
+> convention, so the documented API is the only version‑stable way to read domain prices
+> correctly. It is still in‑process — no HTTP request and no credentials. Set
+> `DOMAIN_PRICING_SOURCE=db` to force the direct‑SQL reader instead.
 
 ---
 
@@ -19,9 +26,10 @@ and integrates with WHMCS **directly** — by bootstrapping `init.php`, using th
 |------|--------------|
 | **Catalogue** | Lists dedicated servers from `tblproducts` / `tblpricing` with CPU, RAM, storage, bandwidth, location, price &amp; billing cycle. Search, filter, sort and compare. |
 | **Configurator** | Renders WHMCS configurable options (`tblproductconfigoptions*`): RAM/storage upgrades, additional IPs, control panels, OS, backups, DDoS protection, managed services — with **live AJAX pricing**. |
-| **Cart** | Custom session + database cart (`custom_cart`): add / remove / reconfigure, promo codes (`tblpromotions`), tax (`tbltax`), multi‑item checkout. |
+| **Cart** | Custom session + database cart (`custom_cart`): add / remove / reconfigure, promo codes (`tblpromotions`), tax (`tbltax`), multi‑item checkout. Products and domains can be mixed in one cart. |
+| **Domain registration** | Register **multiple domains at once** from a single link, with availability verified before anything enters the cart. Per‑domain registration period, nameservers, registrant address and **free WHOIS privacy**. See [Domain registration](#domain-registration). |
 | **Customer area** | Registration into `tblclients` / `tblusers`, login via WHMCS bcrypt credentials, native WHMCS password reset, and **single sign‑on** with the WHMCS client area. |
-| **Checkout** | 4 steps — customer info → billing address → review → payment. Creates `tblorders`, `tblhosting`, `tblhostingconfigoptions`, `tblinvoices`, `tblinvoiceitems`. |
+| **Checkout** | 4 steps — customer info → billing address → review → payment. Creates `tblorders`, `tblhosting`, `tblhostingconfigoptions`, `tbldomains`, `tblinvoices`, `tblinvoiceitems`. |
 | **Payments** | **Razorpay** (UPI / cards / net banking / wallets) and **PayPal** (Checkout + subscriptions), reusing the credentials configured in the WHMCS gateway modules, with signature/webhook verification. |
 | **Hooks** | After order creation, invoice paid, service creation, client registration and abandoned cart. |
 | **Admin** | Custom dashboard: orders (pending / active / failed), customers, analytics (revenue, conversion rate, AOV) and abandoned‑cart recovery. |
@@ -60,7 +68,10 @@ reuses existing WHMCS tables.
 .
 ├── app/
 │   ├── Admin/                 # AnalyticsService (dashboard metrics)
-│   ├── Cart/                  # CartManager, CartItem, PriceCalculator, AbandonedCartService
+│   ├── Cart/                  # CartManager, CartItem, DomainConfig, PriceCalculator,
+│   │                          # DomainCartService, AbandonedCartService
+│   ├── Catalog/               # ProductType classification
+│   ├── Domain/                # DomainSearchService (whois), DomainVerifier
 │   ├── Controllers/           # Storefront + checkout + payment controllers
 │   │   └── Admin/             # Admin dashboard controllers
 │   ├── Core/                  # Application, Router, Request, Response, View, Session, Container…
@@ -70,7 +81,8 @@ reuses existing WHMCS tables.
 │   ├── Security/              # Csrf, RateLimiter, Validator
 │   ├── Support/               # helper functions (env, config, e, url, logger…)
 │   └── WHMCS/                 # Bootstrap, Auth, ClientService, ProductService,
-│                              # PricingService, ConfigOptionService, OrderService,
+│                              # PricingService, DomainPricingService,
+│                              # ConfigOptionService, OrderService,
 │                              # PromotionService, TaxService
 ├── bin/console                # CLI worker (abandoned-cart:run, cart:gc)
 ├── bootstrap/app.php          # application bootstrap
@@ -105,6 +117,113 @@ cp hooks/* /path/to/whmcs/includes/hooks/
 Configure WHMCS dedicated‑server **products** with pricing and configurable options,
 add a `[specs]{...}[/specs]` block to each product description (see INSTALL), then
 browse to `https://cart.domain.com`.
+
+---
+
+## Domain registration
+
+Domains are a second **order type** in the same cart. They reuse the existing
+account, billing, review and payment flow unchanged — the only additions are the
+domain‑specific settings below. A cart may hold domains only, products only, or both.
+
+### Multi‑domain links
+
+Several domains can be ordered from one URL by repeating `domain`:
+
+```
+https://cart.domain.com/cart?domain=dokecom.in&domain=dokecom.com&domain=dokecom.online
+```
+
+`/domains?...` and `/order?...` accept the same parameters. PHP normally collapses a
+repeated query parameter to its last value, so `Request::queryList()` parses the raw
+query string to recover every occurrence. The bracketed form (`domain[]=a&domain[]=b`)
+and a single comma‑separated value also work.
+
+Optional parameters:
+
+| Parameter | Meaning | Default |
+|-----------|---------|---------|
+| `period` (or `years`) | Registration term in years (1–10) | shortest offered |
+| `privacy` | `0` to opt out of free WHOIS privacy | on where supported |
+| `ns1` … `ns5` | Custom nameservers (≥ 2 required) | our default nameservers |
+| `currency` | Currency code, e.g. `INR` | client / default currency |
+
+Domains from a link are **merged** into the cart: a name already present keeps the
+settings the customer chose, nothing they added by hand is removed, and the redirect to
+a clean `/cart` means a refresh never re-adds anything.
+
+### Availability is verified before adding
+
+Every domain passes `Domain\DomainVerifier` before it can enter the cart, cheapest
+check first:
+
+1. **Syntax** — normalised (scheme/`www`/path stripped) and validated.
+2. **TLD offered** — the extension must have configured pricing in WHMCS.
+3. **Availability** — a live whois lookup must report it registerable; taken names are
+   rejected.
+4. **Premium** — premium names are priced by the registry, not by your TLD price table,
+   so they are always rejected rather than sold at the standard price.
+
+A lookup that cannot be completed is reported as *unverified* rather than assumed
+available. Each rejected domain gets its own reason on the cart page, so a link with a
+mix of free and taken names adds the free ones and explains the rest. A name already
+included free with a hosting plan is refused too, so it can never be paid for twice.
+
+Availability is checked again **immediately before the order is created**, because a
+cart can sit for days or be restored from an abandoned‑cart email. Anything no longer
+available is removed and the customer is sent back to review rather than being charged
+for a name that would fail at the registrar.
+
+Because each domain costs one blocking whois lookup, a request is capped by count
+(`DOMAIN_MAX_PER_REQUEST`, default 10), by cart size (`DOMAIN_MAX_IN_CART`, default 20)
+and by total time spent waiting (`DOMAIN_LOOKUP_BUDGET_SECONDS`, default 45). The search
+and add endpoints are rate limited.
+
+### Registration settings
+
+Settings are split by what WHMCS can actually store, so what the customer sees is always
+what gets registered.
+
+**Per domain** (`tbldomains` has a column for each):
+
+| Setting | Behaviour |
+|---------|-----------|
+| **Registration period** | 1–10 years, limited to the terms priced in WHMCS. Multi‑year savings are computed against the real 1‑year rate — never fabricated. |
+| **WHOIS privacy** | Free and pre‑selected wherever the registry supports ID protection; can be turned off, and `?privacy=0` opts out from the link. Set `DOMAIN_FREE_PRIVACY=false` to charge the WHMCS ID‑protection price instead — if that price cannot be resolved the addon is withdrawn rather than given away. |
+
+**Per order** — WHMCS stores these on `tblorders`, not per domain, so they are edited
+once for the whole cart and applied to every domain in it:
+
+| Setting | Behaviour |
+|---------|-----------|
+| **Nameservers** | Our defaults, or custom `ns1`–`ns5` (at least two valid hostnames, punycode allowed). |
+| **Registrant address** | *Same as my billing address* by default (uses the WHMCS client profile). Otherwise a separate registrant contact is collected, validated against registry‑required fields, and written to `tblcontacts` with `tblorders.contactid` pointing at it. |
+
+### Pricing
+
+TLD prices always come from **your WHMCS configuration**, never from the whois
+upstream, so the cart can never quote a price you do not sell at.
+
+WHMCS packs the ten registration terms into generic `tblpricing` columns, and that
+packing is an internal convention. `DOMAIN_PRICING_SOURCE=api` (the default) therefore
+reads pricing through WHMCS's own documented `GetTLDPricing`, invoked **in‑process via
+`localAPI()`** — no HTTP request, no credentials, same database. Set
+`DOMAIN_PRICING_SOURCE=db` to use the direct `tbldomainpricing`/`tblpricing` reader
+instead.
+
+### What gets written
+
+Each domain line creates a `tbldomains` row (`type = Register`, `registrationperiod`,
+`idprotection`, `Pending`) plus a `DomainRegister` invoice item, in the **same order and
+invoice** as any products, with `registrar` populated from the TLD's configured module so
+WHMCS automation can actually register it. `expirydate` is deliberately left for the
+registrar to fill in. Custom nameservers go to `tblorders.nameservers` (WHMCS's native
+location) and the full settings to `tblorders.orderdata` as JSON, and
+`AfterShoppingCartCheckout` now carries `DomainIDs` alongside `ServiceIDs`. Writes are
+filtered against the live schema, so they stay compatible across WHMCS versions.
+
+Renewals use the configured **renew** price for the term (falling back to the
+registration price) rather than re‑billing a promotional first‑term rate.
 
 ---
 

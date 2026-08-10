@@ -69,11 +69,18 @@ final class Application
             \DedicatedCart\WHMCS\TaxService::class,
             \DedicatedCart\WHMCS\ClientService::class,
             \DedicatedCart\WHMCS\OrderService::class,
+            // Domain pricing is a singleton so the TLD price table is fetched
+            // once per request and shared by the cart, the search and the
+            // verifier instead of once per consumer.
+            \DedicatedCart\WHMCS\DomainPricingService::class,
+            \DedicatedCart\Domain\DomainSearchService::class,
+            \DedicatedCart\Domain\DomainVerifier::class,
             \DedicatedCart\Payments\GatewayConfig::class,
             \DedicatedCart\Payments\RazorpayGateway::class,
             \DedicatedCart\Payments\PayPalGateway::class,
             \DedicatedCart\Cart\PriceCalculator::class,
             \DedicatedCart\Cart\CartManager::class,
+            \DedicatedCart\Cart\DomainCartService::class,
         ] as $service) {
             $c->singleton($service, fn (Container $c) => $c->build($service));
         }

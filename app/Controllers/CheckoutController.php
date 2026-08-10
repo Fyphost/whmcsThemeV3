@@ -10,6 +10,7 @@ use DedicatedCart\Core\Request;
 use DedicatedCart\Core\Response;
 use DedicatedCart\Core\Session;
 use DedicatedCart\Core\View;
+use DedicatedCart\Domain\DomainVerifier;
 use DedicatedCart\Models\ActivityLog;
 use DedicatedCart\Security\Csrf;
 use DedicatedCart\Security\Validator;
@@ -37,7 +38,8 @@ final class CheckoutController extends Controller
         Csrf $csrf,
         private CartManager $cart,
         private ClientService $clients,
-        private OrderService $orders
+        private OrderService $orders,
+        private DomainVerifier $verifier
     ) {
         parent::__construct($view, $session, $auth, $csrf);
     }
@@ -213,6 +215,20 @@ final class CheckoutController extends Controller
             return $this->redirect('checkout/billing');
         }
 
+        // Domains are verified when they enter the cart, but a cart can sit for
+        // days (or be restored from an abandoned-cart email), so availability is
+        // re-checked immediately before anything is invoiced. Charging for a name
+        // that has since been taken would mean a failed registration and a refund.
+        $unavailable = $this->recheckDomains();
+        if ($unavailable !== []) {
+            ActivityLog::record('domain_recheck_failed', ['domains' => $unavailable], (int) $client['id'], session_id(), $request->ip());
+            $this->withError(
+                'These domains are no longer available and have been removed from your cart: '
+                . implode(', ', $unavailable) . '. Please review your order.'
+            );
+            return $this->redirect($this->cart->isEmpty() ? 'cart' : 'checkout/review');
+        }
+
         $gateway = $request->string('gateway', 'razorpay');
         $summary = $this->cart->summary($client);
 
@@ -250,6 +266,33 @@ final class CheckoutController extends Controller
         ], (int) $client['id'], session_id(), $request->ip());
 
         return $this->redirect('checkout/payment');
+    }
+
+    /**
+     * Re-verify every domain line and remove any that is no longer registerable.
+     *
+     * A lookup that cannot be completed is treated as still-ordered rather than
+     * removed, so an upstream outage never silently empties a paid-for cart; the
+     * registrar remains the final authority in that case.
+     *
+     * @return array<int,string> Domains removed from the cart.
+     */
+    private function recheckDomains(): array
+    {
+        $removed = [];
+
+        foreach ($this->cart->domainItems() as $item) {
+            $verdict = $this->verifier->verify($item->domain, $this->cart->currencyId());
+
+            if ($verdict['ok'] || $verdict['reason'] === DomainVerifier::REASON_UNVERIFIED) {
+                continue;
+            }
+
+            $this->cart->remove($item->lineId);
+            $removed[] = $item->domain;
+        }
+
+        return $removed;
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DedicatedCart\Cart;
 
 use DedicatedCart\WHMCS\ConfigOptionService;
+use DedicatedCart\WHMCS\DomainPricingService;
 use DedicatedCart\WHMCS\PricingService;
 use DedicatedCart\WHMCS\ProductService;
 use DedicatedCart\WHMCS\PromotionService;
@@ -18,12 +19,20 @@ use DedicatedCart\WHMCS\TaxService;
  */
 final class PriceCalculator
 {
+    /** Domain registration terms that map onto a WHMCS billing-cycle name. */
+    private const DOMAIN_CYCLE_KEYS = [
+        1 => 'annually',
+        2 => 'biennially',
+        3 => 'triennially',
+    ];
+
     public function __construct(
         private ProductService $products,
         private ConfigOptionService $configOptions,
         private PricingService $pricing,
         private PromotionService $promotions,
-        private TaxService $tax
+        private TaxService $tax,
+        private DomainPricingService $domainPricing
     ) {
     }
 
@@ -40,6 +49,7 @@ final class PriceCalculator
 
         $lineItems = [];
         $productIds = [];
+        $promoLines = [];
         $itemsTotal = 0.0;
         $recurringTotal = 0.0;
         $savingsItems = 0.0;
@@ -50,7 +60,15 @@ final class PriceCalculator
                 continue;
             }
             $lineItems[] = $line;
-            $productIds[] = $line['product_id'];
+            // Only real products take part in promo applicability ("appliesto"
+            // holds tblproducts ids); domain lines carry product_id 0.
+            if ((int) $line['product_id'] > 0) {
+                $productIds[] = (int) $line['product_id'];
+            }
+            $promoLines[] = [
+                'product_id' => (int) $line['product_id'],
+                'amount'     => (float) $line['first_payment'],
+            ];
             $itemsTotal += (float) $line['first_payment'];
             $recurringTotal += (float) $line['recurring'] + (float) $line['config_recurring'];
             $savingsItems += (float) ($line['savings_total'] ?? 0);
@@ -63,7 +81,7 @@ final class PriceCalculator
         $discount = 0.0;
         $promoMessage = null;
         if ($promoInput && !empty($promoInput['code'])) {
-            $result = $this->promotions->validate((string) $promoInput['code'], $productIds, $itemsTotal);
+            $result = $this->promotions->validate((string) $promoInput['code'], $productIds, $itemsTotal, $promoLines);
             if ($result['valid']) {
                 $discount = (float) $result['discount'];
                 $promo = [
@@ -90,10 +108,19 @@ final class PriceCalculator
         // line + any promo discount.
         $savingsTotal = round($savingsItems + $discount, 2);
 
+        $domainCount = 0;
+        foreach ($lineItems as $line) {
+            if (($line['type'] ?? CartItem::TYPE_PRODUCT) === CartItem::TYPE_DOMAIN) {
+                $domainCount++;
+            }
+        }
+
         return [
             'items'          => $lineItems,
             'currency'       => $currency,
             'item_count'     => count($lineItems),
+            'domain_count'   => $domainCount,
+            'product_count'  => count($lineItems) - $domainCount,
             'items_total'    => $itemsTotal,
             'recurring_total' => round($recurringTotal, 2),
             'promo'          => $promo,
@@ -127,6 +154,10 @@ final class PriceCalculator
      */
     public function priceItem(CartItem $item, int $currencyId): ?array
     {
+        if ($item->isDomain()) {
+            return $this->priceDomainItem($item, $currencyId);
+        }
+
         $product = $this->products->find($item->productId, $currencyId);
         if ($product === null) {
             return null;
@@ -174,6 +205,8 @@ final class PriceCalculator
 
         return [
             'line_id'              => $item->lineId,
+            'type'                 => CartItem::TYPE_PRODUCT,
+            'is_domain'            => false,
             'product_id'           => $item->productId,
             'name'                 => $product['name'],
             'product_type'         => $product['product_type'] ?? 'other',
@@ -202,6 +235,154 @@ final class PriceCalculator
             'formatted_savings'    => $savingsTotal > 0 ? $this->pricing->format($savingsTotal, $curr) : '',
             'formatted_first'      => $this->pricing->format($firstPayment, $curr),
             'formatted_anchor_first' => $this->pricing->format(round($anchorMonthly * $months, 2), $curr),
+        ];
+    }
+
+    /**
+     * Price a domain-registration line.
+     *
+     * Emits the SAME contract as a product line (name, recurring, setup,
+     * first_payment, formatted_*, taxed, ...) so the cart summary, the checkout
+     * views and OrderService keep working without special-casing, plus the
+     * domain-specific keys the registration UI and tbldomains writer need.
+     *
+     * Returns null when the TLD no longer has configured pricing, which drops
+     * the line from the cart rather than pricing it at zero.
+     *
+     * @return array<string,mixed>|null
+     */
+    private function priceDomainItem(CartItem $item, int $currencyId): ?array
+    {
+        $pricing = $this->domainPricing->forDomain($item->domain, $currencyId);
+        if ($pricing === null || empty($pricing['register'])) {
+            return null;
+        }
+
+        $config = $item->domainConfig();
+        $currency = $pricing['currency'];
+        $register = $pricing['register'];
+
+        // Honour the chosen term, falling back to the shortest configured one.
+        $years = $config->registrationPeriod;
+        if (!isset($register[$years])) {
+            $years = (int) array_key_first($register);
+        }
+        $amount = (float) $register[$years];
+        $months = $years * 12;
+        $perYear = round($amount / max(1, $years), 2);
+
+        // --- WHOIS privacy ---------------------------------------------------
+        $protection = $pricing['id_protection'];
+        $privacyAvailable = (bool) $protection['available'];
+        $privacyFree = (bool) $protection['free'];
+        $privacyWanted = $config->idProtection && $privacyAvailable;
+        // A chargeable privacy addon is billed for every year of the term.
+        $privacyPrice = ($privacyWanted && !$privacyFree)
+            ? round(((float) $protection['price']) * $years, 2)
+            : 0.0;
+
+        $addons = [];
+        if ($privacyWanted) {
+            $addons[] = [
+                'key'       => 'idprotect',
+                'name'      => 'WHOIS Privacy Protection',
+                'amount'    => $privacyPrice,
+                'free'      => $privacyPrice <= 0.0,
+                'formatted' => $privacyPrice > 0.0
+                    ? $this->pricing->format($privacyPrice, $currency)
+                    : 'FREE',
+            ];
+        }
+
+        $configRecurring = $privacyPrice;
+        $firstPayment = round($amount + $configRecurring, 2);
+
+        // What WHMCS should invoice at renewal time. Renewal pricing is often
+        // higher than the promotional registration price, so prefer the
+        // configured renew price for the same term and fall back to register.
+        $renewal = (float) ($pricing['renew'][$years] ?? $amount);
+
+        // --- Multi-year saving (real, never fabricated) -----------------------
+        $oneYear = (float) ($register[1] ?? 0.0);
+        $baseline = $oneYear * $years;
+        $savingsTotal = ($oneYear > 0.0 && $baseline > $amount) ? round($baseline - $amount, 2) : 0.0;
+        $savingsPercent = ($oneYear > 0.0 && $baseline > $amount)
+            ? (int) round((1 - ($amount / $baseline)) * 100)
+            : 0;
+        $anchorPerYear = $oneYear > 0.0 ? $oneYear : $perYear;
+
+        $periodLabel = $years === 1 ? '1 Year' : $years . ' Years';
+
+        return [
+            'line_id'              => $item->lineId,
+            'type'                 => CartItem::TYPE_DOMAIN,
+            'is_domain'            => true,
+            'product_id'           => 0,
+            'name'                 => $item->domain,
+            'product_type'         => 'domain',
+            'free_domain'          => ['enabled' => false, 'terms' => [], 'tlds' => []],
+            'specs'                => ['cpu' => '', 'ram' => '', 'storage' => '', 'bandwidth' => '', 'location' => ''],
+            'domain'               => $item->domain,
+            'tld'                  => (string) $pricing['tld'],
+
+            // Term, expressed both as domain years and in the generic cycle
+            // vocabulary the rest of the cart speaks.
+            'registration_period'  => $years,
+            'registration_terms'   => $this->domainPricing->registrationTerms($item->domain, $currencyId),
+            // Domains are billed per registration term, which only lines up with
+            // a WHMCS cycle name for 1-3 years. tbldomains has no billingcycle
+            // column, so these keys exist purely to satisfy the shared contract.
+            'billing_cycle'        => self::DOMAIN_CYCLE_KEYS[$years] ?? 'annually',
+            'billing_cycle_whmcs'  => $this->pricing->whmcsCycleName(self::DOMAIN_CYCLE_KEYS[$years] ?? 'annually'),
+            'billing_cycle_label'  => $periodLabel,
+            'billing_months'       => $months,
+            'available_cycles'     => [],
+
+            'recurring'            => round($amount, 2),
+            'renewal_amount'       => round($renewal, 2),
+            'setup'                => 0.0,
+            'config_recurring'     => round($configRecurring, 2),
+            'config_setup'         => 0.0,
+            // Domain addons are NOT product configurable options: keeping this
+            // empty stops OrderService writing tblhostingconfigoptions rows.
+            'config_options'       => [],
+            'domain_addons'        => $addons,
+
+            // Registration settings carried through to tbldomains / the order.
+            'id_protection'        => [
+                'requested' => $privacyWanted,
+                'available' => $privacyAvailable,
+                'free'      => $privacyFree,
+                'price'     => $privacyPrice,
+                'formatted' => $privacyPrice > 0.0 ? $this->pricing->format($privacyPrice, $currency) : 'FREE',
+            ],
+            'dns_management'       => $config->dnsManagement,
+            'email_forwarding'     => $config->emailForwarding,
+            'nameserver_mode'      => $config->nameserverMode,
+            'nameservers'          => $config->nameservers,
+            'use_billing_contact'  => $config->useBillingContact,
+            'registrant_contact'   => $config->contact,
+
+            'first_payment'        => $firstPayment,
+            // monthly_* keys keep MONTHLY units so a generic consumer that
+            // appends "/mo" is never wrong; per_year carries the domain-natural
+            // figure the domain UI actually displays.
+            'monthly_eq'           => round($amount / max(1, $months), 2),
+            'monthly_anchor'       => round($anchorPerYear / 12, 2),
+            'per_year'             => $perYear,
+            'anchor_per_year'      => $anchorPerYear,
+            'savings_total'        => $savingsTotal,
+            'savings_percent'      => $savingsPercent,
+            'taxed'                => 1,
+
+            'formatted_recurring'  => $this->pricing->format($amount + $configRecurring, $currency),
+            'formatted_monthly'    => $this->pricing->format(round($amount / max(1, $months), 2), $currency),
+            'formatted_per_year'   => $this->pricing->format($perYear, $currency),
+            'formatted_monthly_anchor' => $this->pricing->format(round($anchorPerYear / 12, 2), $currency),
+            'formatted_anchor_per_year' => $this->pricing->format($anchorPerYear, $currency),
+            'formatted_savings'    => $savingsTotal > 0.0 ? $this->pricing->format($savingsTotal, $currency) : '',
+            'formatted_first'      => $this->pricing->format($firstPayment, $currency),
+            'formatted_anchor_first' => $this->pricing->format(round($anchorPerYear * $years, 2), $currency),
         ];
     }
 

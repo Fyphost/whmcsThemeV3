@@ -18,6 +18,7 @@ use DedicatedCart\Controllers\Admin\OrderController as AdminOrderController;
 use DedicatedCart\Controllers\AuthController;
 use DedicatedCart\Controllers\CartController;
 use DedicatedCart\Controllers\CheckoutController;
+use DedicatedCart\Controllers\DomainCartController;
 use DedicatedCart\Controllers\DomainController;
 use DedicatedCart\Controllers\HomeController;
 use DedicatedCart\Controllers\OrderEntryController;
@@ -68,8 +69,10 @@ return static function (Router $router): void {
     $router->get('/order.php', OrderEntryController::class . '@enter');
     $router->get('/order', OrderEntryController::class . '@enter');
 
-    // Domain availability search (AJAX proxy to the Fyphost whois API).
-    $router->post('/api/domain/search', DomainController::class . '@search', [VerifyCsrf::class]);
+    // Domain availability search (AJAX proxy to the Fyphost whois API, priced
+    // from the WHMCS domain pricing tables). Throttled: every call costs several
+    // blocking upstream whois lookups.
+    $router->post('/api/domain/search', DomainController::class . '@search', [VerifyCsrf::class, ThrottleRequests::class]);
 
     $router->get('/servers', ProductController::class . '@index');
     $router->get('/servers/{id}', ProductController::class . '@show');
@@ -79,8 +82,19 @@ return static function (Router $router): void {
     $router->post('/api/servers/{id}/price', ProductController::class . '@price', [VerifyCsrf::class]);
 
     // --- Cart ----------------------------------------------------------------
+    // /cart doubles as the multi-domain entry point, e.g.
+    //   /cart?domain=example.in&domain=example.com&domain=example.online
     $router->get('/cart', CartController::class . '@index');
+    // Friendlier aliases for domain-only links (identical handling).
+    $router->get('/domains', CartController::class . '@index');
+    $router->get('/domain.php', CartController::class . '@index');
     $router->get('/api/cart', CartController::class . '@summary');
+
+    // Domain registration lines. Adding verifies availability upstream, so it is
+    // throttled; the settings endpoints are pure cart writes.
+    $router->post('/cart/domain/add', DomainCartController::class . '@add', [VerifyCsrf::class, ThrottleRequests::class]);
+    $router->post('/cart/domain/update', DomainCartController::class . '@update', [VerifyCsrf::class]);
+    $router->post('/cart/domain/settings', DomainCartController::class . '@updateSettings', [VerifyCsrf::class]);
     $router->post('/cart/add', CartController::class . '@add', [VerifyCsrf::class]);
     $router->post('/cart/update', CartController::class . '@update', [VerifyCsrf::class]);
     $router->post('/cart/remove', CartController::class . '@remove', [VerifyCsrf::class]);

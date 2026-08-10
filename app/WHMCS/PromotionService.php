@@ -15,9 +15,14 @@ final class PromotionService
 {
     /**
      * @param array<int,int> $productIds Product ids present in the cart.
+     * @param float $subtotal Total of every cart line.
+     * @param array<int,array{product_id:int,amount:float}> $lines Per-line
+     *        amounts, used to restrict the discount base to the lines a
+     *        product-scoped promotion actually applies to. When omitted the
+     *        whole subtotal is discountable (previous behaviour).
      * @return array{valid:bool,message?:string,id?:int,code?:string,type?:string,value?:float,discount?:float}
      */
-    public function validate(string $code, array $productIds, float $subtotal): array
+    public function validate(string $code, array $productIds, float $subtotal, array $lines = []): array
     {
         $code = trim($code);
         if ($code === '') {
@@ -51,9 +56,23 @@ final class PromotionService
             return ['valid' => false, 'message' => 'This promo code does not apply to the items in your cart.'];
         }
 
+        // A product-scoped promotion may only discount the lines it applies to,
+        // so unrelated items (other products, domain registrations) are excluded
+        // from the discount base.
+        $base = $subtotal;
+        if ($appliesTo !== [] && $lines !== []) {
+            $base = 0.0;
+            foreach ($lines as $line) {
+                if (in_array((int) ($line['product_id'] ?? 0), $appliesTo, true)) {
+                    $base += (float) ($line['amount'] ?? 0);
+                }
+            }
+            $base = round(min($base, $subtotal), 2);
+        }
+
         $type = (string) $promo->type;
         $value = (float) $promo->value;
-        $discount = $this->computeDiscount($type, $value, $subtotal);
+        $discount = $this->computeDiscount($type, $value, $base);
 
         return [
             'valid'    => true,

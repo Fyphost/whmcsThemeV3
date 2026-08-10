@@ -6,16 +6,25 @@
 $items = $summary['items'] ?? [];
 $f = $summary['formatted'] ?? [];
 $cur = $summary['currency'] ?? ['prefix' => ''];
+$domainCount = (int) ($summary['domain_count'] ?? 0);
+$productCount = (int) ($summary['product_count'] ?? count($items));
+$summaryHeading = $productCount === 0 ? ($domainCount === 1 ? 'Your domain' : 'Your domains') : 'Your order';
 ?>
 <aside class="lg:sticky lg:top-20 lg:self-start">
     <div class="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-        <h2 class="text-lg font-bold">Your Plan</h2>
+        <h2 class="text-lg font-bold"><?= $this->e($summaryHeading) ?></h2>
         <ul class="mt-4 space-y-3">
             <?php foreach ($items as $item): ?>
                 <li class="flex justify-between gap-3 text-sm">
-                    <div>
-                        <div class="font-medium"><?= $this->e($item['name']) ?></div>
-                        <div class="text-xs text-slate-400"><?= $this->e($item['billing_cycle_label']) ?><?= !empty($item['domain']) ? ' · ' . $this->e($item['domain']) : '' ?></div>
+                    <div class="min-w-0">
+                        <div class="break-all font-medium"><?= $this->e($item['name']) ?></div>
+                        <div class="text-xs text-slate-400">
+                            <?php if (!empty($item['is_domain'])): ?>
+                                Domain · <?= $this->e($item['billing_cycle_label']) ?><?= !empty($item['id_protection']['requested']) ? ' · privacy included' : '' ?>
+                            <?php else: ?>
+                                <?= $this->e($item['billing_cycle_label']) ?><?= !empty($item['domain']) ? ' · ' . $this->e($item['domain']) : '' ?>
+                            <?php endif; ?>
+                        </div>
                     </div>
                     <div class="whitespace-nowrap font-semibold"><?= $this->e($item['formatted_first']) ?></div>
                 </li>

@@ -9,6 +9,9 @@ $this->layout('layouts.app', ['title' => 'Review order']);
 $client = $client ?? [];
 $items = $summary['items'] ?? [];
 $cur = $summary['currency'] ?? ['prefix' => ''];
+$domainCount = (int) ($summary['domain_count'] ?? 0);
+$productCount = (int) ($summary['product_count'] ?? count($items));
+$orderHeading = $productCount === 0 ? ($domainCount === 1 ? 'Your domain' : 'Your domains') : 'Your order';
 ?>
 <?php $this->section('content'); ?>
 <div class="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
@@ -43,18 +46,57 @@ $cur = $summary['currency'] ?? ['prefix' => ''];
 
             <!-- Items -->
             <div class="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-                <h3 class="text-lg font-bold">Your Plan</h3>
+                <h3 class="text-lg font-bold"><?= $this->e($orderHeading) ?></h3>
                 <ul class="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
                     <?php foreach ($items as $item): ?>
+                        <?php $isDomain = !empty($item['is_domain']); ?>
                         <li class="py-4">
                             <div class="flex items-start justify-between">
                                 <div>
-                                    <div class="font-semibold"><?= $this->e($item['name']) ?></div>
-                                    <div class="text-xs text-slate-400"><?= $this->e($item['billing_cycle_label']) ?> billing<?= !empty($item['domain']) ? ' · ' . $this->e($item['domain']) : '' ?></div>
+                                    <div class="flex items-center gap-2 font-semibold">
+                                        <?php if ($isDomain): ?>
+                                            <svg class="h-4 w-4 flex-none text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 010 18M12 3a15 15 0 000 18"/></svg>
+                                        <?php endif; ?>
+                                        <span class="break-all"><?= $this->e($item['name']) ?></span>
+                                    </div>
+                                    <div class="text-xs text-slate-400">
+                                        <?php if ($isDomain): ?>
+                                            Domain registration · <?= $this->e($item['billing_cycle_label']) ?>
+                                        <?php else: ?>
+                                            <?= $this->e($item['billing_cycle_label']) ?> billing<?= !empty($item['domain']) ? ' · ' . $this->e($item['domain']) : '' ?>
+                                        <?php endif; ?>
+                                    </div>
                                 </div>
                                 <div class="text-right font-semibold"><?= $this->e($item['formatted_first']) ?></div>
                             </div>
-                            <?php if (!empty($item['config_options'])): ?>
+
+                            <?php if ($isDomain): ?>
+                                <ul class="mt-2 space-y-1 text-xs text-slate-500">
+                                    <?php if (!empty($item['id_protection']['requested'])): ?>
+                                        <li class="flex justify-between gap-3">
+                                            <span>Domain privacy protection</span>
+                                            <span class="<?= !empty($item['id_protection']['free']) ? 'font-semibold text-emerald-600' : '' ?>"><?= $this->e((string) $item['id_protection']['formatted']) ?></span>
+                                        </li>
+                                    <?php endif; ?>
+                                    <li>
+                                        Nameservers:
+                                        <?php if (($item['nameserver_mode'] ?? 'default') === 'custom' && !empty($item['nameservers'])): ?>
+                                            <span class="break-all"><?= $this->e(implode(', ', (array) $item['nameservers'])) ?></span>
+                                        <?php else: ?>
+                                            our default nameservers
+                                        <?php endif; ?>
+                                    </li>
+                                    <li>
+                                        Registrant:
+                                        <?php if (!empty($item['use_billing_contact'])): ?>
+                                            same as billing address
+                                        <?php else: ?>
+                                            <?= $this->e(trim(((string) ($item['registrant_contact']['firstname'] ?? '')) . ' ' . ((string) ($item['registrant_contact']['lastname'] ?? '')))) ?>
+                                            (<?= $this->e((string) ($item['registrant_contact']['city'] ?? '')) ?>, <?= $this->e((string) ($item['registrant_contact']['country'] ?? '')) ?>)
+                                        <?php endif; ?>
+                                    </li>
+                                </ul>
+                            <?php elseif (!empty($item['config_options'])): ?>
                                 <ul class="mt-2 space-y-1 text-xs text-slate-500">
                                     <?php foreach ($item['config_options'] as $co): ?>
                                         <li class="flex justify-between"><span><?= $this->e($co['group'] . ' · ' . $co['name']) ?></span><span><?= $this->e($cur['prefix'] . number_format((float) $co['recurring'], 2)) ?></span></li>

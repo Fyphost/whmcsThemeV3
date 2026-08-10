@@ -4,11 +4,20 @@
  * @var array<string,mixed> $summary
  * @var string|null $promo
  * @var string $user_country
+ * @var array<string,mixed>|null $domain_results
+ * @var string $billing_contact
+ * @var \DedicatedCart\Cart\DomainConfig|null $domain_settings
  */
 use function DedicatedCart\Support\url;
 use function DedicatedCart\Support\config;
 $this->layout('layouts.app', ['title' => 'Your Cart']);
 $items = $summary['items'] ?? [];
+$domainCount = (int) ($summary['domain_count'] ?? 0);
+$billingContact = (string) ($billing_contact ?? '');
+$domainSettings = $domain_settings ?? null;
+$domainResults = is_array($domain_results ?? null) ? $domain_results : null;
+$rejectedDomains = $domainResults['rejected'] ?? [];
+$skippedDomains = $domainResults['skipped'] ?? [];
 $f = $summary['formatted'] ?? [];
 $cur = $summary['currency'] ?? ['prefix' => '', 'suffix' => ''];
 $catalog = (string) config('catalog.url', '');
@@ -25,15 +34,48 @@ $zeroPrice = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '') . '/yr';
 <div class="mx-auto max-w-3xl px-4 pb-36 pt-6 sm:px-6 sm:pt-8">
     <h1 class="text-2xl font-extrabold tracking-tight sm:text-3xl">Your cart</h1>
 
+    <?php if ($rejectedDomains !== [] || $skippedDomains !== []): ?>
+        <div class="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-800/30 dark:bg-amber-900/20">
+            <p class="flex items-center gap-2 text-sm font-semibold text-amber-800 dark:text-amber-200">
+                <svg class="h-5 w-5 flex-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M12 9v4m0 4h.01M10.3 3.86l-8 14A1 1 0 003.17 19h17.66a1 1 0 00.87-1.5l-8-14a1 1 0 00-1.74 0z"/></svg>
+                Some domains could not be added
+            </p>
+            <ul class="mt-2 space-y-1 text-sm text-amber-800/90 dark:text-amber-200/90">
+                <?php foreach ($rejectedDomains as $rejected): ?>
+                    <li class="flex items-start gap-2">
+                        <span class="mt-1.5 h-1 w-1 flex-none rounded-full bg-amber-500"></span>
+                        <span><strong class="break-all"><?= $this->e((string) $rejected['domain']) ?></strong> — <?= $this->e((string) $rejected['message']) ?></span>
+                    </li>
+                <?php endforeach; ?>
+                <?php foreach ($skippedDomains as $skipped): ?>
+                    <li class="flex items-start gap-2">
+                        <span class="mt-1.5 h-1 w-1 flex-none rounded-full bg-amber-500"></span>
+                        <span><strong class="break-all"><?= $this->e((string) $skipped) ?></strong> — not checked (too many domains in one link).</span>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        </div>
+    <?php endif; ?>
+
     <?php if (empty($items)): ?>
         <div class="mt-8 rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center dark:border-slate-700 dark:bg-slate-900">
             <p class="text-slate-500">Your cart is empty.</p>
             <a href="<?= $this->e($catalog ?: url('/')) ?>" class="mt-4 inline-block rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700">Browse plans</a>
         </div>
+        <?= $this->partial('cart.partials.domain_search', ['heading' => 'Register a domain name']) ?>
     <?php else: ?>
     <div class="mt-6 space-y-5" data-country="<?= $this->e($userCountry) ?>">
 
-        <?php foreach ($items as $item):
+        <?php foreach ($items as $item): ?>
+            <?php if (!empty($item['is_domain'])): ?>
+                <?= $this->partial('cart.partials.domain_line', [
+                    'item'            => $item,
+                    'billing_contact' => $billingContact,
+                    'domain_count'    => $domainCount,
+                ]) ?>
+                <?php continue; ?>
+            <?php endif; ?>
+        <?php
             $lineId  = (string) $item['line_id'];
             $cycles  = $item['available_cycles'] ?? [];
             $type    = (string) ($item['product_type'] ?? 'other');
@@ -184,6 +226,17 @@ $zeroPrice = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '') . '/yr';
         <?php endforeach; ?>
     </div>
 
+    <?php if ($domainCount > 0 && $domainSettings !== null): ?>
+        <?= $this->partial('cart.partials.domain_settings', [
+            'settings'        => $domainSettings,
+            'billing_contact' => $billingContact,
+            'domain_count'    => $domainCount,
+        ]) ?>
+    <?php endif; ?>
+
+    <?= $this->partial('cart.partials.domain_search', [
+        'heading' => $domainCount > 0 ? 'Add another domain' : 'Add a domain name',
+    ]) ?>
 
     <!-- Promo + totals -->
     <div class="mt-6 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 sm:p-5">
@@ -316,6 +369,146 @@ $zeroPrice = ($cur['prefix'] ?? '') . '0' . ($cur['suffix'] ?? '') . '/yr';
         var laterBtn = card.querySelector('[data-domain-later]');
         if (laterBtn && input) { laterBtn.addEventListener('click', function () { input.value = ''; apply(card); }); }
     });
+
+    // ---------------------------------------------------------------------
+    // Domain lines: term + privacy (both change the price, so reload)
+    // ---------------------------------------------------------------------
+    document.querySelectorAll('[data-domain-line]').forEach(function (card) {
+        function save() {
+            var period = card.querySelector('[data-domain-period]');
+            var privacy = card.querySelector('[data-domain-privacy]');
+            post('cart/domain/update', {
+                line_id: card.getAttribute('data-domain-line'),
+                period: period ? parseInt(period.value || '1', 10) : 1,
+                privacy: privacy ? !!privacy.checked : false
+            }).then(function (res) {
+                if (res.ok && res.body.success) { window.location.reload(); }
+                else { toast((res.body && res.body.message) || 'Could not update the domain', 'error'); }
+            }).catch(function () { toast('Network error', 'error'); });
+        }
+
+        var period = card.querySelector('[data-domain-period]');
+        if (period) { period.addEventListener('change', save); }
+        var privacy = card.querySelector('[data-domain-privacy]');
+        if (privacy) { privacy.addEventListener('change', save); }
+    });
+
+    // ---------------------------------------------------------------------
+    // Order-level domain settings: nameservers + registrant
+    // ---------------------------------------------------------------------
+    (function () {
+        var panel = document.querySelector('[data-domain-settings]');
+        if (!panel) { return; }
+
+        var saveBtn = panel.querySelector('[data-domain-settings-save]');
+        if (!saveBtn) { return; }
+
+        saveBtn.addEventListener('click', function () {
+            var payload = { nameservers: [], contact: {} };
+
+            var mode = panel.querySelector('[data-domain-ns-mode]:checked');
+            payload.nameserver_mode = mode ? mode.value : 'default';
+
+            panel.querySelectorAll('[data-domain-ns]').forEach(function (el) {
+                var value = el.value.trim();
+                if (value) { payload.nameservers.push(value); }
+            });
+
+            var useBilling = panel.querySelector('[data-domain-use-billing]');
+            payload.use_billing_contact = useBilling ? !!useBilling.checked : true;
+
+            panel.querySelectorAll('[data-domain-contact]').forEach(function (el) {
+                payload.contact[el.getAttribute('data-domain-contact')] = el.value.trim();
+            });
+
+            var original = saveBtn.innerHTML;
+            saveBtn.disabled = true;
+            saveBtn.innerHTML = '<span class="spinner"></span>';
+
+            post('cart/domain/settings', payload).then(function (res) {
+                if (res.ok && res.body.success) { window.location.reload(); return; }
+                toast((res.body && res.body.message) || 'Could not save domain settings', 'error');
+                saveBtn.disabled = false;
+                saveBtn.innerHTML = original;
+            }).catch(function () {
+                toast('Network error', 'error');
+                saveBtn.disabled = false;
+                saveBtn.innerHTML = original;
+            });
+        });
+    })();
+
+    // ---------------------------------------------------------------------
+    // Domain finder (search + add)
+    // ---------------------------------------------------------------------
+    (function () {
+        var box = document.querySelector('[data-domain-finder]');
+        if (!box) { return; }
+
+        var input = box.querySelector('[data-domain-finder-input]');
+        var button = box.querySelector('[data-domain-finder-search]');
+        var results = box.querySelector('[data-domain-finder-results]');
+
+        function addDomain(name, btn) {
+            var original = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner"></span>';
+            post('cart/domain/add', { domain: name }).then(function (res) {
+                if (res.ok && res.body.success) { window.location.reload(); return; }
+                toast((res.body && res.body.message) || 'Could not add that domain', 'error');
+                btn.disabled = false;
+                btn.innerHTML = original;
+            }).catch(function () {
+                toast('Network error', 'error');
+                btn.disabled = false;
+                btn.innerHTML = original;
+            });
+        }
+
+        function row(r) {
+            var right;
+            if (r.in_cart) {
+                right = '<span class="text-xs font-semibold text-slate-400">In cart</span>';
+            } else if (!r.available) {
+                right = '<span class="text-xs text-slate-400">Taken</span>';
+            } else if (!r.offered) {
+                right = '<span class="text-xs text-slate-400">Not offered</span>';
+            } else if (r.premium) {
+                right = '<span class="text-xs text-amber-600">Premium — contact us</span>';
+            } else {
+                right = '<span class="mr-3 whitespace-nowrap font-bold text-emerald-600">' + esc(r.formatted_price) +
+                    '<span class="ml-1 text-[11px] font-medium text-slate-400">/' + esc(r.period_label || '1 Year') + '</span></span>' +
+                    '<button type="button" data-add-domain="' + esc(r.domain) + '" class="flex-none rounded-lg bg-brand-600 px-3 py-1 text-xs font-semibold text-white hover:bg-brand-700">Add</button>';
+            }
+
+            return '<div class="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700">' +
+                '<span class="min-w-0 flex-1 break-all font-medium">' + esc(r.domain) + '</span>' +
+                '<span class="flex flex-none items-center">' + right + '</span></div>';
+        }
+
+        function run() {
+            var term = input.value.trim();
+            if (!term) { results.innerHTML = '<span class="text-rose-600">Enter a name to search.</span>'; return; }
+            results.innerHTML = '<span class="text-slate-400">Checking availability…</span>';
+
+            post('api/domain/search', { term: term, country: country }).then(function (res) {
+                if (!res.ok || !res.body.success) {
+                    results.innerHTML = '<span class="text-rose-600">' + esc((res.body && res.body.message) || 'Search failed') + '</span>';
+                    return;
+                }
+                var list = res.body.results || [];
+                results.innerHTML = list.length ? list.map(row).join('') : '<span class="text-slate-400">No suggestions.</span>';
+                results.querySelectorAll('[data-add-domain]').forEach(function (btn) {
+                    btn.addEventListener('click', function () { addDomain(btn.getAttribute('data-add-domain'), btn); });
+                });
+            }).catch(function () {
+                results.innerHTML = '<span class="text-rose-600">Network error</span>';
+            });
+        }
+
+        button.addEventListener('click', run);
+        input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); run(); } });
+    })();
 })();
 </script>
 <?php $this->endSection(); ?>
